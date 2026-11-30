@@ -129,6 +129,7 @@ at `GET /openapi.json` (authenticated).
 | `POST /api/v1/videos/generations` | text; `start_image_id`; `start_image_id`+`end_image_id` (or end only); `reference_image_ids` (≤ 9) |
 | `POST /api/v1/audio/uploads` | multipart `file` (WAV/MP3/M4A/AAC/FLAC/Ogg/WebM, or a video's sound) → `aud_…` id |
 | `POST /api/v1/audio/transcriptions` | `audio_id` → transcript (see [Speech-to-text](#speech-to-text)) |
+| `GET /api/v1/queue` | queue length: `queued`, `running`, `max_queued`, `workers`, `accepting`, and the `resident` model/profile (or `null`) |
 | `GET /api/v1/jobs`, `GET /api/v1/jobs/{id}` | job state |
 | `POST /api/v1/jobs/{id}/cancel` | cancel queued or running |
 | `GET /api/v1/jobs/{id}/result[?download=1]` | the file |

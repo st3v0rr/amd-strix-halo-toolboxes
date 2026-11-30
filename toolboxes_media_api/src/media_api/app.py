@@ -465,6 +465,15 @@ def create_app(
             )
         return submit("speech-to-text", req, [req.audio_id])
 
+    @app.get("/api/v1/queue", dependencies=protected, tags=["jobs"])
+    def queue_state() -> dict[str, Any]:
+        resident = manager.resident
+        return {
+            "object": "queue",
+            **queue.snapshot(),
+            "resident": {"model": resident[0], "profile": resident[1]} if resident else None,
+        }
+
     @app.get("/api/v1/jobs", dependencies=protected, tags=["jobs"])
     def list_jobs(limit: int = 20) -> dict[str, Any]:
         jobs = store.recent(max(1, min(limit, 100)))

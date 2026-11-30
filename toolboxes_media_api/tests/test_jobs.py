@@ -52,6 +52,43 @@ def test_queue_full_is_rejected_predictably(make_client):
         MockProvider.gate = None
 
 
+def test_queue_endpoint_counts_waiting_and_running_jobs(client):
+    assert client.get("/api/v1/queue").status_code == 401
+    idle = client.get("/api/v1/queue", headers=AUTH).json()
+    assert idle == {
+        "object": "queue",
+        "queued": 0,
+        "running": 0,
+        "max_queued": 16,
+        "workers": 1,
+        "accepting": True,
+        "resident": None,
+    }
+    gate = threading.Event()
+    MockProvider.gate = gate
+    try:
+        running = post(client).json()["id"]
+        deadline = time.time() + 5
+        while (
+            client.get(f"/api/v1/jobs/{running}", headers=AUTH).json()["status"] != "running"
+            and time.time() < deadline
+        ):
+            time.sleep(0.01)
+        waiting = [post(client).json()["id"] for _ in range(2)]
+        busy = client.get("/api/v1/queue", headers=AUTH).json()
+        assert (busy["queued"], busy["running"]) == (2, 1)
+        client.post(f"/api/v1/jobs/{waiting[0]}/cancel", headers=AUTH)
+        assert client.get("/api/v1/queue", headers=AUTH).json()["queued"] == 1
+    finally:
+        gate.set()
+        MockProvider.gate = None
+    for job_id in [running, waiting[1]]:
+        wait(client, job_id)
+    done = client.get("/api/v1/queue", headers=AUTH).json()
+    assert (done["queued"], done["running"]) == (0, 0)
+    assert done["resident"] == {"model": "qwen-image-2512", "profile": "fp8"}
+
+
 def test_cancel_queued_and_running(client):
     gate = threading.Event()
     MockProvider.gate = gate
