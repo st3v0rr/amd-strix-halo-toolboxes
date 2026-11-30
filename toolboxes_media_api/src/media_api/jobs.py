@@ -287,6 +287,18 @@ class JobQueue:
             self._condition.notify()
         return job
 
+    def snapshot(self) -> dict[str, Any]:
+        """Queue length for load balancing across boxes, read under one lock so
+        a job moving from waiting to running is never counted twice or not at all."""
+        with self.store.lock:
+            return {
+                "queued": len(self._pending),
+                "running": self._running,
+                "max_queued": self._max_queued,
+                "workers": self._workers,
+                "accepting": self._accepting,
+            }
+
     def position(self, job_id: str) -> int | None:
         with self.store.lock:
             try:
