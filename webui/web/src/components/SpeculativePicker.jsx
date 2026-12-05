@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 
 import { get } from '../api/client.js'
-import { SPEC_DRAFT_N_MAX_DEFAULT, SPEC_TYPES } from '../../../shared/constants.js'
+import { SPEC_DRAFT_N_MAX_DEFAULT, SPEC_DRAFT_N_MAX_MTP, SPEC_TYPES } from '../../../shared/constants.js'
 import { formatBytes } from './format.js'
 
 const LABEL = {
@@ -15,8 +15,9 @@ const LABEL = {
 
 const NOTE = {
   'draft-mtp':
-    'Braucht einen MTP-Kopf, der zum Modell gehört. Bei Qwen3.8-Flash-Next liegt er im ' +
-    'Unterordner MTP/ des Modell-Repositories — empfohlen ist die shared-Q8_0-Variante.',
+    'Braucht einen MTP-Kopf, der zum Modell gehört. Qwen4 bringt ihn in der Modelldatei mit — ' +
+    'dann bleibt das Draft-Modell leer. Bei Qwen3.8-Flash-Next liegt er dagegen im Unterordner ' +
+    'MTP/ des Modell-Repositories (empfohlen: die shared-Q8_0-Variante).',
   'draft-simple': 'Ein beliebiges kleineres Modell derselben Familie, unverändert nutzbar.',
   'draft-eagle3': 'Braucht einen für EAGLE-3 konvertierten Checkpoint zu genau diesem Modell.',
   'draft-dflash': 'Braucht einen für DFlash konvertierten Checkpoint zu genau diesem Modell.',
@@ -29,11 +30,14 @@ const NOTE = {
  * Speculative decoding: draft several tokens with a small model, verify them
  * with the real one in a single pass.
  *
- * The draft model is not optional here, and that is deliberate. An earlier
- * version offered `--spec-type` on its own; llama-server accepts that and then
- * drafts nothing, because the heads for a model like Qwen3.8-Flash-Next live in
- * a separate file its auto-discovery never looks at. No error, no speed-up, and
+ * The draft model is required, and that is deliberate. An earlier version
+ * offered `--spec-type` on its own; llama-server accepts that and then drafts
+ * nothing, because the heads for a model like Qwen3.8-Flash-Next live in a
+ * separate file its auto-discovery never looks at. No error, no speed-up, and
  * nothing to explain it — so the strategy and its model travel together.
+ *
+ * The exception is MTP on a model with its own head (Qwen4): there the field
+ * may stay empty, and the server checks the model's GGUF before it starts.
  *
  * @param {object} props
  * @param {string} props.specType '' for off, else a SPEC_TYPES value
@@ -65,12 +69,16 @@ export function SpeculativePicker({ specType, specDraftModel, specDraftNMax, onC
         value={specType || ''}
         onChange={(e) => {
           const next = e.target.value
+          // MTP starts at its own measured best depth; the other strategies
+          // keep llama.cpp's default. A value the user typed is kept only
+          // while the strategy stays the same.
+          const preset = next === 'draft-mtp' ? SPEC_DRAFT_N_MAX_MTP : SPEC_DRAFT_N_MAX_DEFAULT
           onChange({
             specType: next,
             // Switching off clears the rest, so a stale draft model cannot
             // travel with a profile that no longer speculates.
             specDraftModel: next ? specDraftModel : '',
-            specDraftNMax: next ? (specDraftNMax ?? SPEC_DRAFT_N_MAX_DEFAULT) : null,
+            specDraftNMax: next ? (next === specType ? specDraftNMax : null) ?? preset : null,
           })
         }}
       >
@@ -101,7 +109,9 @@ export function SpeculativePicker({ specType, specDraftModel, specDraftNMax, onC
               value={specDraftModel || ''}
               onChange={(e) => onChange({ specDraftModel: e.target.value })}
             >
-              <option value="">— bitte wählen —</option>
+              <option value="">
+                {specType === 'draft-mtp' ? '— im Modell eingebaut (z. B. Qwen4) —' : '— bitte wählen —'}
+              </option>
               {candidates.map((c) => (
                 <option key={c.rel} value={c.rel}>
                   {c.label}
@@ -113,6 +123,11 @@ export function SpeculativePicker({ specType, specDraftModel, specDraftNMax, onC
                 <>
                   Wird als <code>--spec-draft-model</code> übergeben
                   {draftSize ? <> ({formatBytes(draftSize)})</> : null}.
+                </>
+              ) : specType === 'draft-mtp' ? (
+                <>
+                  Leer: der MTP-Kopf kommt aus der Modelldatei. Vor dem Start wird geprüft, ob sie
+                  einen enthält — sonst wird der Start abgelehnt, statt ohne Beschleunigung zu laufen.
                 </>
               ) : (
                 <>
@@ -130,14 +145,15 @@ export function SpeculativePicker({ specType, specDraftModel, specDraftNMax, onC
               type="number"
               min={1}
               max={64}
-              value={specDraftNMax ?? SPEC_DRAFT_N_MAX_DEFAULT}
+              value={specDraftNMax ?? (specType === 'draft-mtp' ? SPEC_DRAFT_N_MAX_MTP : SPEC_DRAFT_N_MAX_DEFAULT)}
               onChange={(e) => {
                 const n = Number(e.target.value)
                 onChange({ specDraftNMax: Number.isFinite(n) && n > 0 ? n : null })
               }}
             />
             <span className="hint">
-              <code>--spec-draft-n-max</code>, llama.cpp-Default ist {SPEC_DRAFT_N_MAX_DEFAULT}.
+              <code>--spec-draft-n-max</code>, llama.cpp-Default ist {SPEC_DRAFT_N_MAX_DEFAULT}
+              {specType === 'draft-mtp' ? <>; für MTP ist {SPEC_DRAFT_N_MAX_MTP} meist am schnellsten</> : null}.
               Mehr Entwürfe zahlen sich nur aus, solange sie meistens akzeptiert werden.
             </span>
           </div>

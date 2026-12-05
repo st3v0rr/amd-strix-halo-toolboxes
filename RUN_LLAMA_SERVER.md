@@ -146,7 +146,7 @@ The web interface finds the projector for a selected model on its own — see
 ## Speculative Decoding
 
 A small model drafts several tokens ahead, the real one verifies them in a
-single pass. `--spec-type` always travels with `--spec-draft-model`: on its own
+single pass. `--spec-type` travels with `--spec-draft-model`: on its own
 llama-server accepts the flag and drafts nothing, which is silent — the MTP
 heads for Qwen3.8-Flash-Next live in an `MTP/` subfolder its auto-discovery
 does not search. The script refuses rather than start something that quietly
@@ -158,6 +158,21 @@ does nothing.
   --spec-type draft-mtp \
   --spec-draft-model Qwen3.8-Flash-Next-GGUF/MTP/mtp-Qwen3.8-Flash-Next-shared-Q8_0.gguf \
   --spec-draft-n-max 5 \
+  --api-key example-key
+```
+
+The one exception is `draft-mtp` on a model that carries its own MTP head in
+the model file, such as Qwen4: leave out `--spec-draft-model` and llama.cpp
+loads the head from the model. The script cannot check that the head is there
+(the web interface reads the GGUF metadata for it) and only prints a reminder;
+without a head the server runs without the speed-up. Depth 2 is the measured
+sweet spot for Qwen4.
+
+```bash
+./run-llama-server.sh \
+  --model Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf \
+  --spec-type draft-mtp \
+  --spec-draft-n-max 2 \
   --api-key example-key
 ```
 

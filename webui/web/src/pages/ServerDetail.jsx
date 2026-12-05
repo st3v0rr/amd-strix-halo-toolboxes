@@ -247,7 +247,9 @@ export function ServerDetail() {
                     {s.specDraftNMax ? `, ${s.specDraftNMax} Entwürfe/Schritt` : null}
                   </dd>
                   <dt>Draft-Modell</dt>
-                  <dd>{s.specDraftModel ?? '–'}</dd>
+                  <dd>
+                    {s.specDraftModel ?? (s.specType === 'draft-mtp' ? 'im Modell eingebaut' : '–')}
+                  </dd>
                 </>
               ) : null}
               <dt>Image</dt>

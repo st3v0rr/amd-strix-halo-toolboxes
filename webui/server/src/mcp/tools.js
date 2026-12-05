@@ -73,9 +73,14 @@ const llamaSpec = {
   }),
   threads: int('CPU-Threads. Ohne Angabe: Standard aus den Einstellungen.', { minimum: 1, maximum: 512 }),
   mmprojPath: str('Vision-Projektor (mmproj-GGUF) für multimodale Modelle, relativ zum Modellverzeichnis.'),
-  specType: str('Speculative Decoding. Braucht immer specDraftModel.', { enum: [...SPEC_TYPES] }),
-  specDraftModel: str('Draft-Modell für Speculative Decoding, relativ zum Modellverzeichnis.'),
-  specDraftNMax: int('--spec-draft-n-max, Standard von llama.cpp ist 3.', { minimum: 1, maximum: 64 }),
+  specType: str(
+    'Speculative Decoding. Braucht specDraftModel — außer draft-mtp bei einem Modell mit eingebautem MTP-Kopf (z. B. Qwen4), das prüft der Server an der GGUF-Datei.',
+    { enum: [...SPEC_TYPES] },
+  ),
+  specDraftModel: str(
+    'Draft-Modell für Speculative Decoding, relativ zum Modellverzeichnis. Bei draft-mtp leer lassen, wenn das Modell den MTP-Kopf selbst enthält.',
+  ),
+  specDraftNMax: int('--spec-draft-n-max, Standard von llama.cpp ist 3; für MTP ist 2 meist am schnellsten.', { minimum: 1, maximum: 64 }),
   apiKey: str('API-Key für llama-server. Ohne Angabe wird einer erzeugt und zurückgegeben.'),
   extraArgs: str(
     'Zusätzliche llama-server-Argumente. Leer lassen: dann werden Flash Attention und no-mmap passend zum Image automatisch gesetzt — das ist auf Strix Halo Pflicht.',

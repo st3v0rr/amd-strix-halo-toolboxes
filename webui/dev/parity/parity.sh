@@ -39,6 +39,8 @@ mkdir -p "$MODELS_DIR/Qwen3.6-27B-GGUF/Q8_0" "$MODELS_DIR/gpt-oss-120b-GGUF/F16"
 mkdir -p "$MODELS_DIR/Qwen3.8-Flash-Next-GGUF/MTP" "$MODELS_DIR/Qwen3.8-Flash-Next-GGUF/UD-Q4_K_XL"
 : > "$MODELS_DIR/Qwen3.8-Flash-Next-GGUF/UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL.gguf"
 : > "$MODELS_DIR/Qwen3.8-Flash-Next-GGUF/MTP/mtp-Qwen3.8-Flash-Next-shared-Q8_0.gguf"
+mkdir -p "$MODELS_DIR/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL"
+: > "$MODELS_DIR/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"
 
 # run_case <label> <json-spec> -- <script flags...>
 # Flags travel as real argv so a value containing spaces stays one argument.
@@ -149,6 +151,13 @@ run_case "Draft-Modellpfad mit Praefix models/" \
   "$(spec llama-mtp "$IMAGE_RADV" 11434 "$MODEL_FN" k10 65536 999 12 '-fa 1 --no-mmap' '' draft-mtp "$DRAFT_FN" 3)" \
   -- --model "$MODEL_FN" --api-key k10 --name llama-mtp \
      --spec-type draft-mtp --spec-draft-model "models/$DRAFT_FN" --spec-draft-n-max 3
+
+MODEL_Q4="Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"
+
+run_case "MTP aus der Modelldatei, ohne Draft-Modell" \
+  "$(spec llama-q4 "$IMAGE_RADV" 11434 "$MODEL_Q4" k12 65536 999 12 '-fa 1 --no-mmap' '' draft-mtp '' 2)" \
+  -- --model "$MODEL_Q4" --api-key k12 --name llama-q4 \
+     --spec-type draft-mtp --spec-draft-n-max 2
 
 run_case "Vision und Speculative zusammen" \
   "$(spec llama-vl "$IMAGE_RADV" 11434 "$MODEL_VL" k11 65536 999 12 '-fa 1 --no-mmap' "$MMPROJ_VL" draft-mtp "$DRAFT_FN" 5)" \
