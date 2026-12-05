@@ -19,6 +19,7 @@ import { normalizeRpcPeers, parseRpcPeer } from '../../../shared/rpc.js'
 import { badRequest, conflict, failedDependency, notFound } from '../lib/errors.js'
 import { log } from '../lib/log.js'
 import { registerSecret } from '../lib/redact.js'
+import { mtpLayers } from '../models/gguf.js'
 import { safeResolve } from '../models/paths.js'
 import {
   assertMediaImageAllowed,
@@ -317,11 +318,31 @@ export async function validateSpec(ctx, spec, { ignoreName } = {}) {
     }
   }
 
-  // Every strategy this app offers drafts from a second model. Without one
-  // llama-server starts, accepts the flag and drafts nothing — no error, no
-  // speed-up. Refusing here is the whole reason the field is mandatory.
+  // Speculative decoding drafts from a second model. Without one llama-server
+  // starts, accepts the flag and drafts nothing — no error, no speed-up. So a
+  // draft model is required, with one exception: draft-mtp on a model that
+  // carries its own MTP head (Qwen4), which llama.cpp loads from the model
+  // file itself. That is checked against the GGUF, not assumed, so a model
+  // without a head (Qwen3.8-Flash-Next keeps its heads in separate files)
+  // is still refused instead of running without the speed-up.
   let specDraftRel = ''
-  if (spec.specType) {
+  if (spec.specType === 'draft-mtp' && !spec.specDraftModel) {
+    let layers
+    try {
+      layers = await mtpLayers(hostPath)
+    } catch (err) {
+      throw badRequest(
+        `MTP ohne Draft-Modell: die Metadaten von ${rel} sind nicht lesbar (${err.message}). ` +
+          'Bitte ein Draft-Modell wählen.',
+      )
+    }
+    if (layers < 1) {
+      throw badRequest(
+        `${rel} hat keinen eingebauten MTP-Kopf. Für 'draft-mtp' bitte den MTP-Kopf als ` +
+          'Draft-Modell wählen (bei Qwen3.8-Flash-Next im Unterordner MTP/).',
+      )
+    }
+  } else if (spec.specType) {
     if (!spec.specDraftModel) {
       throw badRequest(
         `Für '${spec.specType}' fehlt das Draft-Modell. Ohne es liefe der Server ohne ` +

@@ -45,8 +45,9 @@ Options:
                         Modelle, relativ zum Modellverzeichnis. Ohne ihn
                         laedt ein Vision-Modell zwar, nimmt aber keine
                         Bilder an.
-    --spec-type TYP     Speculative Decoding, z.B. "draft-mtp". Braucht immer
-                        --spec-draft-model.
+    --spec-type TYP     Speculative Decoding, z.B. "draft-mtp". Braucht
+                        --spec-draft-model, ausser draft-mtp bei einem Modell
+                        mit eingebautem MTP-Kopf (z.B. Qwen4).
     --spec-draft-model PFAD  Draft-Modell, relativ zum Modellverzeichnis. Bei
                         Qwen3.8-Flash-Next liegt es im Unterordner MTP/.
     --spec-draft-n-max N  Entwuerfe pro Schritt (llama.cpp-Default: 3).
@@ -208,9 +209,20 @@ if [ -n "$MMPROJ_PATH" ]; then
 fi
 
 # Speculative Decoding. Ohne Draft-Modell nimmt llama-server --spec-type zwar
-# an, entwirft aber nichts — deshalb wird hier darauf bestanden.
+# an, entwirft aber nichts — deshalb wird hier darauf bestanden. Ausnahme:
+# draft-mtp bei einem Modell, das seinen MTP-Kopf selbst mitbringt (Qwen4).
+# Ob es das tut, prueft das Script nicht (die Web-Oberflaeche liest dafuer die
+# GGUF-Metadaten); hat das Modell keinen, laeuft der Server ohne Beschleunigung.
 SPEC_ARGS=()
-if [ -n "$SPEC_TYPE" ]; then
+FULL_SPEC_DRAFT=""
+if [ "$SPEC_TYPE" = "draft-mtp" ] && [ -z "$SPEC_DRAFT_MODEL" ]; then
+    echo "Hinweis: draft-mtp ohne --spec-draft-model nutzt den MTP-Kopf aus der"
+    echo "Modelldatei. Hat das Modell keinen, entwirft der Server nichts."
+    SPEC_ARGS=(--spec-type "$SPEC_TYPE")
+    if [ -n "$SPEC_DRAFT_N_MAX" ]; then
+        SPEC_ARGS+=(--spec-draft-n-max "$SPEC_DRAFT_N_MAX")
+    fi
+elif [ -n "$SPEC_TYPE" ]; then
     if [ -z "$SPEC_DRAFT_MODEL" ]; then
         echo "Fehler: --spec-type braucht --spec-draft-model."
         echo "Sonst laeuft der Server ohne Beschleunigung und ohne Fehlermeldung."
@@ -271,7 +283,7 @@ if [ -n "$MMPROJ_PATH" ]; then
 fi
 if [ -n "$SPEC_TYPE" ]; then
     echo "  Speculative:    $SPEC_TYPE"
-    echo "  Draft-Modell:   $FULL_SPEC_DRAFT${SPEC_DRAFT_N_MAX:+ (n-max $SPEC_DRAFT_N_MAX)}"
+    echo "  Draft-Modell:   ${FULL_SPEC_DRAFT:-im Modell eingebaut}${SPEC_DRAFT_N_MAX:+ (n-max $SPEC_DRAFT_N_MAX)}"
 fi
 echo "  Port:           ${PORT} -> 11434"
 echo "  Context Size:   $CTX_SIZE"

@@ -145,10 +145,10 @@ export function buildRunArgv(spec) {
   // the model so the two always read together in `podman inspect`.
   if (mmprojRel) argv.push('--mmproj', `${CONTAINER_MODELS_DIR}/${mmprojRel}`)
 
-  // Speculative decoding. The draft model travels with the strategy and is
-  // never emitted without one: every strategy this app offers drafts from a
-  // second model, and llama-server accepts `--spec-type` on its own only to
-  // then draft nothing at all.
+  // Speculative decoding. The draft model travels with the strategy. It is
+  // left out only for draft-mtp on a model with its own MTP head, which
+  // validateSpec has checked against the GGUF: llama-server accepts
+  // `--spec-type` on its own and drafts nothing when no head is there.
   if (specType) {
     argv.push('--spec-type', specType)
     const draftRel = normalizeModelPath(specDraftModel)

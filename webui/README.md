@@ -172,15 +172,22 @@ Qwen3.8-Flash-Next liegen in einem Unterordner `MTP/`, den die automatische
 Suche nicht durchsucht — es gäbe keinen Fehler, keine Beschleunigung und keinen
 Hinweis darauf. Ohne Draft-Modell wird der Start deshalb abgelehnt.
 
+**Ausnahme: MTP aus der Modelldatei.** Qwen4 (und die MTP-GGUFs von Qwen3.6)
+bringen ihren MTP-Kopf in der Modelldatei selbst mit. Dann bleibt das
+Draft-Modell bei `draft-mtp` leer. Vor dem Start liest der Server die
+GGUF-Metadaten und prüft `<arch>.nextn_predict_layers`; fehlt der Kopf, wird der
+Start weiterhin abgelehnt, statt ohne Beschleunigung zu laufen.
+
 | Strategie | Was als Draft-Modell taugt |
 | :--- | :--- |
-| `draft-mtp` | Der MTP-Kopf zum Modell; für Qwen3.8-Flash-Next `mtp-…-shared-Q8_0.gguf` aus dem `MTP/`-Ordner des Repositories |
+| `draft-mtp` | Der MTP-Kopf zum Modell; für Qwen3.8-Flash-Next `mtp-…-shared-Q8_0.gguf` aus dem `MTP/`-Ordner des Repositories. Bei Qwen4 leer lassen: der Kopf steckt in der Modelldatei |
 | `draft-simple` | Ein beliebiges kleineres Modell derselben Familie |
 | `draft-eagle3`, `draft-dflash`, `draft-dspark` | Ein eigens konvertierter Checkpoint zu genau diesem Zielmodell; dspark unterstützt derzeit nur Qwen3-Backbones |
 
 Das Draft-Modell muss im Modellverzeichnis liegen, dann steht es in der
 Auswahl. **Entwürfe pro Schritt** ist `--spec-draft-n-max`, llama.cpp-Default 3;
-für die MTP-Köpfe empfiehlt Unsloth 2.
+bei MTP stellt der Dialog 2 ein, das empfiehlt Unsloth und ist bei Qwen4 am
+schnellsten gemessen.
 
 Die n-Gram-Strategien von llama.cpp brauchen kein zweites Modell, stehen hier
 aber nicht zur Wahl — dafür bleibt `--extra-args` offen.

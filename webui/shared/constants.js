@@ -106,14 +106,18 @@ export const STANDARD_SERVICE_PORTS = /** @type {const} */ ([
 /**
  * Speculative decoding strategies, as `--spec-type` values.
  *
- * Every one of these drafts from a *second* model handed to
- * `--spec-draft-model`, which is why this app requires one before it will
- * start a server with any of them. That rule is the lesson from the first
- * attempt at this feature: `--spec-type draft-mtp` on its own is accepted by
- * llama-server and then quietly does nothing, because the MTP heads for
- * Qwen3.8-Flash-Next ship as separate files in an `MTP/` subfolder that
- * sidecar auto-discovery does not search. No error, no speed-up, nothing to
- * explain it.
+ * Each of these drafts from a model handed to `--spec-draft-model`, which is
+ * why this app requires one before it will start a server with any of them.
+ * That rule is the lesson from the first attempt at this feature:
+ * `--spec-type draft-mtp` on its own is accepted by llama-server and then
+ * quietly does nothing, because the MTP heads for Qwen3.8-Flash-Next ship as
+ * separate files in an `MTP/` subfolder that sidecar auto-discovery does not
+ * search. No error, no speed-up, nothing to explain it.
+ *
+ * The one exception is `draft-mtp` on a model whose GGUF carries its own MTP
+ * head (`<arch>.nextn_predict_layers` > 0, e.g. Qwen4): llama.cpp loads it
+ * from the model file, so no draft model is needed. The server checks the
+ * GGUF before it allows that, so the silent no-op cannot come back.
  *
  * - `draft-mtp` uses a multi-token-prediction head built for the model.
  * - `draft-simple` takes any smaller model of the same family.
@@ -137,6 +141,13 @@ export const SPEC_TYPES = /** @type {const} */ ([
 
 /** llama.cpp's own default for `--spec-draft-n-max`. */
 export const SPEC_DRAFT_N_MAX_DEFAULT = 3
+
+/**
+ * Preset for `draft-mtp`. A single MTP head drafts less reliably the further it
+ * looks ahead (Qwen4: about 0.89 acceptance at depth 1, 0.68 at 2, 0.5 at 3),
+ * and depth 2 measured fastest, so that is what Unsloth and this app start from.
+ */
+export const SPEC_DRAFT_N_MAX_MTP = 2
 
 /** The two spellings of "flash attention + no mmap" llama.cpp has used. */
 export const EXTRA_ARGS_NEW = '-fa on --load-mode none'
