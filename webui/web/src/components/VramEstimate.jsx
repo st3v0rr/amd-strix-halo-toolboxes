@@ -4,7 +4,10 @@ import { get, qs } from '../api/client.js'
 import { estimateAt } from '../../../shared/vram.js'
 import { formatBytes, formatNumber } from './format.js'
 
-const CONTEXTS = [16384, 32768, 65536, 131072, 262144]
+// Up to 1M: current models (Qwen and others) ship 1M windows, often through
+// YaRN on a 256k training context, so the GGUF's context_length alone would
+// stop the table and the slider short of what the model is used with.
+const CONTEXTS = [16384, 32768, 65536, 131072, 262144, 524288, 1048576]
 
 /** The slider moves in these steps; the number field takes anything. */
 const STEP = 16384
@@ -78,12 +81,15 @@ export function VramEstimate({ modelPath, gttTotal, onPick }) {
                   <td className="right">
                     {overBudget ? (
                       <span className="badge badge-danger">über GTT-Budget</span>
-                    ) : overTrained ? (
-                      <span className="badge badge-warn">über Trainingskontext</span>
                     ) : (
-                      <button type="button" className="btn btn-sm" onClick={() => onPick?.(row.ctxSize)}>
-                        Übernehmen
-                      </button>
+                      <>
+                        {/* Past the training context is a warning, not a stop:
+                            YaRN-extended models run there by design. */}
+                        {overTrained ? <span className="badge badge-warn">über Trainingskontext</span> : null}{' '}
+                        <button type="button" className="btn btn-sm" onClick={() => onPick?.(row.ctxSize)}>
+                          Übernehmen
+                        </button>
+                      </>
                     )}
                   </td>
                 </tr>
@@ -107,7 +113,7 @@ export function VramEstimate({ modelPath, gttTotal, onPick }) {
  * A slider alone would be wrong: llama.cpp takes any number, and useful values
  * like 90 000 do not sit on a 16k grid. So the slider is the coarse control and
  * the number field stays authoritative — and the figure beside them follows
- * both, which the five-row table above cannot do.
+ * both, which the table above, at fixed sizes, cannot do.
  *
  * @param {object} props
  * @param {string} props.modelPath selected model, for the estimate
@@ -120,9 +126,11 @@ export function ContextPicker({ modelPath, value, gttTotal, onChange }) {
   const rows = estimate.data?.rows
   const maxContext = estimate.data?.maxContext
 
-  // The slider stops at what the model was trained for; the number field can
-  // still go past it, which llama.cpp allows and sometimes people want.
-  const sliderMax = Math.max(STEP, maxContext ?? CONTEXTS[CONTEXTS.length - 1])
+  // The slider reaches the largest estimated context (1M) or the training
+  // context, whichever is more: a 256k-trained model may run at 1M with YaRN,
+  // and the hint below still flags any value past the training context. The
+  // number field takes anything up to the server's 4M limit.
+  const sliderMax = Math.max(STEP, maxContext ?? 0, CONTEXTS[CONTEXTS.length - 1])
   const at = estimateAt(rows, value)
   const overBudget = at && gttTotal ? at.totalBytes > gttTotal : false
   const overTrained = maxContext ? value > maxContext : false
@@ -134,6 +142,7 @@ export function ContextPicker({ modelPath, value, gttTotal, onChange }) {
         id="ctxSize"
         type="number"
         min={256}
+        max={4_000_000}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
       />
