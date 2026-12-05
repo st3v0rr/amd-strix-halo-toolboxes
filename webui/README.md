@@ -205,10 +205,14 @@ wie jeder andere.
 
 - **Containername** und **Host-Port** (im Container immer 8000),
 - **Im Netzwerk erreichbar** — aus heißt: nur `127.0.0.1`; an heißt `0.0.0.0`.
+- **API-Schlüssel (optional)** — ein eigener, den die Clients schon kennen.
 
-Den API-Schlüssel fragt der Dialog nicht: Beim ersten erfolgreichen Start wird
-ein zufälliger erzeugt; ein eigener lässt sich danach auf der Detailseite
-(Karte **Zugang**) setzen — nie über die Startanfrage. Ebenso wenig den
+Bleibt das Schlüsselfeld leer, gilt der gespeicherte Schlüssel weiter; beim
+ersten Start wird ein zufälliger erzeugt. Ein eingetragener Schlüssel wird
+geprüft wie vom Dienst selbst und erst übernommen, wenn der Container läuft —
+ein abgelehnter Start lässt den bisherigen Schlüssel stehen. Mitgeben lässt er
+sich nur aus einer Browser-Sitzung, nicht per API-Token oder MCP; später ändert
+man ihn auf der Detailseite (Karte **Zugang**). Nicht im Dialog ist der
 Autostart: Wie bei einem Profil ist er eine eigene Einstellung, geschaltet auf
 der Detailseite (**Beim Booten automatisch starten**) oder über
 `configure_media_api`, und ein Start ändert ihn nicht (siehe
@@ -250,8 +254,8 @@ vollständigen Aufrufs als Label.
   — ein HMAC mit einem lokalen Zufallsschlüssel, kein bloßer Hash, gegen den sich
   ein schwacher eigener Schlüssel offline durchprobieren ließe —,
   auch dem Besitzer: Den Schlüssel liest man auf der Box mit `cat`, oder man setzt
-  einen eigenen, den die Clients schon kennen. Neu erzeugen und Setzen gehen nur
-  in einer Browser-Sitzung, nie mit dem MCP-Token. Der Dienst liest Schlüssel
+  einen eigenen, den die Clients schon kennen — beim Start oder danach. Neu
+  erzeugen und Setzen gehen nur in einer Browser-Sitzung, nie mit dem MCP-Token. Der Dienst liest Schlüssel
   beim Start; die Detailseite meldet, wenn er noch den alten hat, und fragt ihn
   dann auch nicht mit dem neuen an — das würde nur seine Sperre für Fehlversuche
   füttern, die sich die Playground-Nutzer auf dieser Box mit dem Webinterface
