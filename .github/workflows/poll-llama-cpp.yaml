@@ -1,8 +1,11 @@
 name: Poll llama.cpp & Trigger Build
 
+# Once a day, not every four hours: llama.cpp master moves several times a day,
+# and every move meant three full image builds, which ran into GitHub's limits.
+# A build in between, by hand or from a push, is still possible.
 on:
   schedule:
-    - cron: '0 */4 * * *'
+    - cron: '15 3 * * *'
   workflow_dispatch:
 
 permissions:

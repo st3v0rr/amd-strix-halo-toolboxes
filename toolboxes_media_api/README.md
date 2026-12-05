@@ -323,7 +323,8 @@ pytest && ruff check src tests && ruff format --check src tests && mypy
 `MEDIA_TEST_TINY_H3=<dir of hf-internal-testing/tiny-minimax-h3-modular-pipe>` (44 MB of random
 test weights) both providers run end to end through diffusers.
 
-Container build: `./build.sh [--cpu-torch]`. CI: *Build & Publish Media API* (manual) runs
+Container build: `./build.sh [--cpu-torch]`. CI: *Build & Publish Media API* (on a push to `main` that changes the Dockerfile, requirements,
+`pyproject.toml` or `src/`, or by hand) runs
 the tests, builds and pushes `:media-api` and `:media-api_<timestamp>`. There is no container
 check in CI — the runner has no GPU, so the image is checked on the Strix Halo box itself.
 

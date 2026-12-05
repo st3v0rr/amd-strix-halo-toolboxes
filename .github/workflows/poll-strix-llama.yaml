@@ -8,7 +8,9 @@ name: Poll strix-llama Sources & Trigger Build
 
 on:
   schedule:
-    - cron: '30 */4 * * *'
+    # Once a day, two hours after the llama.cpp poller, so the 40-60 minute
+    # build does not compete with that one for runners.
+    - cron: '15 5 * * *'
   workflow_dispatch:
 
 permissions:

@@ -4,14 +4,27 @@ name: Build & Publish Media API
 # the web interface's image catalog read toolboxes_llama_server/, and this is
 # not a llama-server backend.
 #
-# Manual only: the image pulls a full ROCm torch, too expensive to hang off a
-# push. The tests run first, so a broken tree never
-# gets as far as the build.
+# Started by hand, or by a push to main that changes what goes into the image:
+# the Dockerfile, requirements, pyproject.toml or the source. The image pulls a
+# full ROCm torch, so README, tests and other files around it do not build;
+# start it by hand for those. The tests run first, so a broken tree never gets
+# as far as the build, and of several pushes waiting only the newest builds.
 #
 # No container check here: the runner has no GPU, and a mock-mode run proves
 # little about the real image. It is checked on the Strix Halo box itself.
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'toolboxes_media_api/Dockerfile.media-api'
+      - 'toolboxes_media_api/requirements/**'
+      - 'toolboxes_media_api/pyproject.toml'
+      - 'toolboxes_media_api/src/**'
   workflow_dispatch:
+
+concurrency:
+  group: media-api-publish
+  cancel-in-progress: false
 
 permissions:
   contents: read

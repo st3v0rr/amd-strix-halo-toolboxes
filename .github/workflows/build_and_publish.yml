@@ -1,6 +1,23 @@
 name: Build & Publish AMD Strix Halo Toolboxes
 
+# Three ways in:
+# - poll-llama-cpp.yaml / poll-strix-llama.yaml dispatch it when their sources
+#   move (once a day, see there);
+# - by hand, naming the backends;
+# - a push to main that touches toolboxes_llama_server/. That builds only what
+#   the push changed: a Dockerfile.<tag> builds <tag>, any other file there
+#   (patches, the VRAM estimator) is in every image and builds all of them,
+#   rocm-10.0-strix-llama included. A push that touches only this workflow
+#   builds nothing; start it by hand to try a change here.
+#
+# Runners are limited, so two builds of one backend never run side by side:
+# a newer one waits, and of several waiting only the newest stays queued.
+
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'toolboxes_llama_server/**'
   workflow_dispatch:
     inputs:
       backends:
@@ -35,13 +52,54 @@ jobs:
     outputs:
       matrix_json: ${{ steps.mk.outputs.matrix_json }}
     steps:
+      - name: Check out repository
+        if: github.event_name == 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
       - id: mk
         shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          IN: ${{ inputs.backends }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
         run: |
-          # Input from the Run workflow form
-          IN='${{ inputs.backends }}'
+          set -euo pipefail
+          DIR=toolboxes_llama_server
 
-          if [[ "$IN" == "all" || -z "$IN" ]]; then
+          if [[ "$EVENT" == "push" ]]; then
+            # No usable "before" (first push of a branch, force push): treat
+            # every file as changed rather than guess.
+            if [[ "$BEFORE" =~ ^0+$ ]] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+              CHANGED=$(git ls-files "$DIR")
+            else
+              CHANGED=$(git diff --name-only "$BEFORE" "$AFTER" -- "$DIR")
+            fi
+            echo "Changed under $DIR:"; printf '  %s\n' $CHANGED
+
+            BACKENDS=()
+            SHARED=false
+            while IFS= read -r f; do
+              [[ -n "$f" ]] || continue
+              base="${f#"$DIR"/}"
+              if [[ "$base" == Dockerfile.* ]]; then
+                BACKENDS+=("${base#Dockerfile.}")
+              else
+                SHARED=true
+              fi
+            done <<< "$CHANGED"
+            if [[ "$SHARED" == true ]]; then
+              for df in "$DIR"/Dockerfile.*; do BACKENDS+=("${df##*/Dockerfile.}"); done
+            fi
+
+            # Only backends that still have a Dockerfile: a deleted or renamed
+            # one shows up in the diff too.
+            JSON=$(for b in "${BACKENDS[@]}"; do
+                     if [[ -f "$DIR/Dockerfile.$b" ]]; then echo "$b"; fi
+                   done | sort -u | jq -R . | jq -sc .)
+          elif [[ "$IN" == "all" || -z "$IN" ]]; then
             JSON='["rocm-10.0","rocm-10.2","vulkan-radv"]'
           else
             # Remove spaces and build JSON array from comma list
@@ -55,7 +113,11 @@ jobs:
   # 2) Build each backend in parallel using the prepared matrix
   build-and-push:
     needs: prepare
+    if: needs.prepare.outputs.matrix_json != '[]'
     runs-on: ubuntu-latest
+    concurrency:
+      group: toolbox-publish-${{ matrix.backend }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
