@@ -10,7 +10,7 @@ import {
   SPEC_TYPES,
 } from '../../../shared/constants.js'
 import { mediaStartSchema } from '../config/schema.js'
-import { badRequest, notFound } from '../lib/errors.js'
+import { badRequest, forbidden, notFound } from '../lib/errors.js'
 import { lastEventId, openSse } from '../lib/sse.js'
 import { q, validate } from '../lib/validate.js'
 import { resolveMediaConfig, saveMediaConfig } from '../media/config.js'
@@ -80,7 +80,12 @@ const createBody = z.union([
  * own rather than in the union, so a bad field is named instead of drowning in
  * "no variant matched".
  */
-const mediaCreateBody = mediaStartSchema.extend({ replace: z.boolean().optional() })
+const mediaCreateBody = mediaStartSchema.extend({
+  replace: z.boolean().optional(),
+  // A key of the user's own for this start. Never stored with the settings:
+  // it goes straight to the key file, and only from a browser session.
+  apiKey: z.string().min(1).max(512).optional(),
+})
 
 const validateCreate = (req, res, next) =>
   validate({ body: req.body?.role === ROLE.media ? mediaCreateBody : createBody })(req, res, next)
@@ -137,12 +142,18 @@ export function serverRoutes(ctx) {
       // Checked as a whole with the stored settings, and stored only once the
       // container runs — a refused start leaves them as they were.
       if (rest.role === ROLE.media) {
-        const { role: _role, ...choices } = rest
+        const { role: _role, apiKey, ...choices } = rest
+        // Setting a key is for a person at the browser, as on the detail page:
+        // an agent with the API token may start the service, not re-key it.
+        if (apiKey !== undefined && req.user?.via !== 'session') {
+          throw forbidden('Einen eigenen Schlüssel setzt nur eine angemeldete Browser-Sitzung, nicht das API-Token.')
+        }
         const config = resolveMediaConfig(ctx, choices)
         const logs = []
         const result = await createMediaServer(ctx, {
           config,
           replace,
+          apiKey: apiKey ?? null,
           persist: () => saveMediaConfig(ctx, config),
           onLog: (l) => logs.push(l),
         })

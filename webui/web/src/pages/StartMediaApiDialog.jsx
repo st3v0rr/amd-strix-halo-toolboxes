@@ -12,9 +12,10 @@ import { mediaStartBody, mediaStartErrors, mediaStartForm } from './mediaStart.j
 /**
  * Start the media API.
  *
- * Deliberately small: a name, a port and whether the port is
- * reachable from the network. The API key is not asked here — it is generated
- * on the first successful start and managed on the detail page, like autostart. Image, directories, limits and the service's switches keep
+ * Deliberately small: a name, a port, whether the port is reachable from the
+ * network and, optionally, a key of one's own. Left empty, the stored key stays
+ * (or one is generated on the first start); it can also be changed later on the
+ * detail page, like autostart. Image, directories, limits and the service's switches keep
  * their stored settings, whose defaults fit this box; the models are fetched
  * under "MediaAPI-Modelle".
  *
@@ -152,11 +153,27 @@ export function StartMediaApiDialog({ onClose }) {
             </span>
           </div>
 
-          <div className="alert alert-info small">
-            {s.secrets.apiKey.configured
-              ? 'Der gespeicherte API-Schlüssel bleibt unverändert.'
-              : 'Beim erfolgreichen ersten Start wird ein zufälliger API-Schlüssel erzeugt.'}{' '}
-            Ändern lässt er sich anschließend auf der Container-Detailseite, ebenso der Autostart.
+          <div className="field">
+            <label htmlFor="m-api-key">API-Schlüssel (optional)</label>
+            <input
+              id="m-api-key"
+              type="password"
+              autoComplete="new-password"
+              spellCheck={false}
+              placeholder={s.secrets.apiKey.configured ? 'gespeicherten behalten' : 'zufällig erzeugen'}
+              value={form.apiKey}
+              onChange={set('apiKey')}
+            />
+            {err('apiKey') ?? (
+              <span className="hint">
+                {form.apiKey
+                  ? 'Wird nur gespeichert, wenn der Start gelingt — sonst bleibt der bisherige Schlüssel.'
+                  : s.secrets.apiKey.configured
+                    ? 'Leer: der gespeicherte Schlüssel bleibt unverändert.'
+                    : 'Leer: beim ersten Start wird ein zufälliger Schlüssel erzeugt.'}{' '}
+                Später änderbar auf der Detailseite, ebenso der Autostart.
+              </span>
+            )}
           </div>
 
           <div className="alert alert-info small">

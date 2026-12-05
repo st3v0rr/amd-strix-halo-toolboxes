@@ -647,12 +647,37 @@ test('the Servers-page start: few choices, stored only once the container runs, 
   assert.deepEqual(stored(), before, 'still nothing stored')
   assert.equal((await api('GET', '/servers')).body.servers.some((s) => s.role === 'media'), false, 'nothing created')
 
-  // What the dialog does with a key of one's own and "Im Netzwerk erreichbar":
-  // the key on its own browser-only route first, then the start.
+  // A key of one's own in the start: refused with the API token, invalid ones
+  // before anything is created, and a start that fails keeps the old key.
+  const keyFile = path.join(root, 'config', 'media-api', 'api-key')
+  const keyBefore = fs.readFileSync(keyFile, 'utf8')
   const chosenKey = 'my-own-media-client-key-0123456789abcdef'
-  assert.equal((await api('PUT', '/media/secrets/api-key', { body: { value: chosenKey } })).status, 200)
+  const viaToken = await api('POST', '/servers', {
+    auth: 'token',
+    body: { role: 'media', name: 'media-api', port: mediaPort, apiKey: chosenKey, replace: false },
+  })
+  assert.equal(viaToken.status, 403, JSON.stringify(viaToken.body))
+  const tooShort = await api('POST', '/servers', {
+    body: { role: 'media', name: 'media-api', port: mediaPort, apiKey: 'zu-kurz', replace: false },
+  })
+  assert.equal(tooShort.status, 400)
+  assert.match(tooShort.body.error.message, /Mindestens/)
+  const blocked = net.createServer()
+  await new Promise((resolve) => blocked.listen({ port: 0, host: '0.0.0.0' }, resolve))
+  try {
+    const failed = await api('POST', '/servers', {
+      body: { role: 'media', name: 'media-api', port: blocked.address().port, apiKey: chosenKey, replace: false },
+    })
+    assert.equal(failed.status, 409, JSON.stringify(failed.body))
+  } finally {
+    await new Promise((resolve) => blocked.close(resolve))
+  }
+  assert.equal(fs.readFileSync(keyFile, 'utf8'), keyBefore, 'a refused start keeps the previous key')
+  assert.deepEqual(stored(), before, 'and stores nothing')
+
+  // What the dialog sends with a key of one's own and "Im Netzwerk erreichbar".
   const exposed = await api('POST', '/servers', {
-    body: { role: 'media', name: 'media-api', port: mediaPort, bindAddress: '0.0.0.0', replace: false },
+    body: { role: 'media', name: 'media-api', port: mediaPort, bindAddress: '0.0.0.0', apiKey: chosenKey, replace: false },
   })
   assert.equal(exposed.status, 201, JSON.stringify(exposed.body))
   let argv = lastArgv()
@@ -661,8 +686,8 @@ test('the Servers-page start: few choices, stored only once the container runs, 
   for (const value of ['--cap-drop=all', '--security-opt=no-new-privileges', `${mediaModels}:/models:ro,z`]) {
     assert.ok(argv.includes(value), value)
   }
-  const keyFile = path.join(root, 'config', 'media-api', 'api-key')
   assert.equal(fs.readFileSync(keyFile, 'utf8').trim(), chosenKey, 'the new container mounts the chosen key')
+  assert.equal(fs.statSync(keyFile).mode & 0o777, 0o600)
   assert.equal(stored().bindAddress, '0.0.0.0', 'stored once the container runs')
   // Autostart is not a start choice: it is set on its own, like a profile's.
   assert.equal(stored().autostart, before.autostart, 'a start never touches autostart')

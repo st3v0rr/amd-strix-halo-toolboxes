@@ -15,6 +15,7 @@ import {
   RPC_PORT,
   SERVER_DEFAULTS,
 } from '../../../shared/constants.js'
+import { checkMediaApiKey } from '../../../shared/media.js'
 import { normalizeRpcPeers, parseRpcPeer } from '../../../shared/rpc.js'
 import { badRequest, conflict, failedDependency, notFound } from '../lib/errors.js'
 import { log } from '../lib/log.js'
@@ -563,13 +564,23 @@ export async function createRpcWorker(ctx, spec, { replace = false, onLog = () =
  * image that is present — because the service exits 2 on a bad configuration
  * and `--restart unless-stopped` would turn that into a loop.
  *
+ * A key of the user's own (`apiKey`) is written in the same step as the
+ * generated secrets, inside their checkpoint: a start that fails leaves the
+ * previous key in place, so a refused start never changes what clients use.
+ *
  * @param {object} ctx
- * @param {{config?: object, replace?: boolean, persist?: (() => Promise<unknown>)|null, onLog?: (line: string) => void}} [opts]
+ * @param {{config?: object, replace?: boolean, apiKey?: string|null, persist?: (() => Promise<unknown>)|null, onLog?: (line: string) => void}} [opts]
  */
 export async function createMediaServer(
   ctx,
-  { config = ctx.media.data, replace = false, persist = null, onLog = () => {} } = {},
+  { config = ctx.media.data, replace = false, apiKey = null, persist = null, onLog = () => {} } = {},
 ) {
+  if (apiKey) {
+    // Masked in any log line from here on, even if the start fails early.
+    registerSecret(apiKey)
+    const problem = checkMediaApiKey(apiKey)
+    if (problem) throw badRequest(`Dieser Schlüssel wäre für die Media API ungültig: ${problem}`)
+  }
   if (mediaStarts.has(ctx)) throw conflict('Die Media API wird bereits angelegt. Bitte warte, bis der Start beendet ist.')
   mediaStarts.add(ctx)
   let candidate = null
@@ -601,6 +612,7 @@ export async function createMediaServer(
   }
 
   secrets = ctx.mediaSecrets.checkpoint()
+  if (apiKey) ctx.mediaSecrets.setApiKey(apiKey)
   ctx.mediaSecrets.ensure()
   // Only a service allowed to download gets the Hugging Face token, and then as
   // a read-only file, like the key.
