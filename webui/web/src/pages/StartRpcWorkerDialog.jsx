@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { get, post } from '../api/client.js'
+import { ImageSelect } from '../components/ImageSelect.jsx'
 import { Modal } from '../components/Modal.jsx'
 import { StartNotice, useStartNotice } from '../components/StartNotice.jsx'
 import { useToast } from '../components/Toast.jsx'
 
-const KNOWN_TAGS = ['vulkan-radv', 'rocm-10.0', 'rocm-10.0-strix-llama']
 const IMAGE_REPO = 'docker.io/st3v0rr/amd-strix-halo-toolboxes'
 const RPC_PORT = 50052
 
@@ -116,13 +116,7 @@ export function StartRpcWorkerDialog({ onClose }) {
           {allowCustom ? (
             <input id="rpc-image" type="text" value={form.image} onChange={set('image')} />
           ) : (
-            <select id="rpc-image" value={form.image} onChange={set('image')}>
-              {KNOWN_TAGS.map((tag) => (
-                <option key={tag} value={`${IMAGE_REPO}:${tag}`}>
-                  {tag}
-                </option>
-              ))}
-            </select>
+            <ImageSelect id="rpc-image" value={form.image} onChange={set('image')} />
           )}
           <span className="hint">
             Muss auf allen Knoten des Clusters derselbe Build sein — das RPC-Protokoll ist zwischen
