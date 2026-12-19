@@ -199,7 +199,7 @@ people sharing one microphone may come out as one speaker.
 | nemotron-3-diarization **fp32** (for `diarize`) | nvidia/Nemotron-3-Diarization `model.safetensors` | speaker per segment/word, ≤ 8 speakers | 2 |
 
 Both load through transformers alone (`Qwen3ASRForConditionalGeneration` and
-`Qwen3ASRForTokenClassification` are native in the image's transformers 5.20, as is
+`Qwen3ASRForTokenClassification` are native in the image's transformers 5.24, as is
 `Nemotron3DiarizationForAudioFrameClassification`, whose feature extractor needs librosa), from
 `MEDIA_MODELS_DIR/speech/<repo name>/`. Text-to-speech is not offered: Qwen3-TTS needs its own
 package, which pins transformers 4.57 and a torchaudio that has no build for this torch.

@@ -1,6 +1,6 @@
 -r api.txt
-pytest==9.1.1
-httpx==0.28.1
-ruff==0.16.9
-mypy==2.3.1
-types-PyYAML==6.0.12.20260906
+pytest==9.2.0
+httpx==0.29.0
+ruff==0.17.8
+mypy==2.5.0
+types-PyYAML==6.0.12.20261217
