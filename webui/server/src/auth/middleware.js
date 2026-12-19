@@ -1,4 +1,4 @@
-import rateLimit from 'express-rate-limit'
+import { rateLimit } from 'express-rate-limit'
 
 import { AUTH_COOKIE, CSRF_HEADER, CSRF_VALUE } from '../../../shared/constants.js'
 import { forbidden, unauthorized } from '../lib/errors.js'
