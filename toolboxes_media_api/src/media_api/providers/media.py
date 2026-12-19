@@ -111,11 +111,14 @@ def encode_video(
         with av.open(tmp, mode="w", format="mp4" if output_format == "mp4" else "webm") as container:
             vcodec = _codec(_VIDEO_CODECS[output_format])
             vstream = container.add_stream(vcodec, rate=int(fps))
-            vstream.width, vstream.height, vstream.pix_fmt = width, height, "yuv420p"
+            # Encoder settings go on the codec context: PyAV 19.1 deprecates
+            # setting them through the stream.
+            vcc = vstream.codec_context
+            vcc.width, vcc.height, vcc.pix_fmt = width, height, "yuv420p"
             if vcodec == "libx264":
-                vstream.options = {"crf": "18", "preset": "medium"}
+                vcc.options = {"crf": "18", "preset": "medium"}
             elif vcodec.startswith("libvpx"):
-                vstream.options = {"crf": "30", "b": "0"}
+                vcc.options = {"crf": "30", "b": "0"}
             astream = None
             if audio is not None and sample_rate:
                 acodec = _codec(_AUDIO_CODECS[output_format])

@@ -51,7 +51,7 @@ def encode(samples: np.ndarray, fmt: str = "mp4", codec: str = "aac") -> bytes:
     buffer = io.BytesIO()
     with av.open(buffer, "w", format=fmt) as out:
         stream = out.add_stream(codec, rate=SAMPLE_RATE)
-        stream.layout = "mono"
+        stream.codec_context.layout = "mono"
         frame = av.AudioFrame.from_ndarray(
             (samples * 32767).astype(np.int16)[None, :], format="s16", layout="mono"
         )
