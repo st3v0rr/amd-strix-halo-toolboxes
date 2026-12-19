@@ -5,14 +5,14 @@ import path from 'node:path'
 
 import { IMAGE_REPO, MEDIA_TAGS } from '../../../shared/constants.js'
 import { configDir, stateDir } from '../config/paths.js'
-import { mediaConfigSchema } from '../config/schema.js'
+import { mediaConfigSchema, patchOf } from '../config/schema.js'
 import { badRequest, conflict, failedDependency } from '../lib/errors.js'
 import { buildMediaRunArgv, mediaContainerEnv } from '../podman/argv.js'
 
 /** What PUT /media/config accepts: any setting, none of the bookkeeping. */
-export const mediaConfigPatchSchema = mediaConfigSchema
-  .omit({ version: true, updatedAt: true })
-  .partial()
+export const mediaConfigPatchSchema = patchOf(
+  mediaConfigSchema.omit({ version: true, updatedAt: true }),
+)
 
 const inside = (child, parent) =>
   child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep)
