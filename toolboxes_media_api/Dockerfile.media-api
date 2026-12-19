@@ -24,14 +24,14 @@ RUN python -m pip install --upgrade pip setuptools wheel
 
 # ROCm + PyTorch from AMD's stable index, pinned so a rebuild gets the same
 # stack: torch's ROCm runtime (rocm, rocm-sdk-*, triton) is pinned by torch
-# itself. torchvision does not pin torch, hence both here. torch stays on 2.14:
-# AMD publishes 2.15 for ROCm 10.2 but no torchvision built for it yet. The
-# index redirects each package to its pytorch/ or core/ subtree, so use this
-# root, not one of those.
+# itself. torchvision does not pin torch, hence both here. torchvision 0.29.2
+# is built on torch's stable ABI (one py3 wheel, torch>=2.14) and is upstream's
+# companion release to torch 2.15. The index redirects each package to its
+# pytorch/ or core/ subtree, so use this root, not one of those.
 # torchvision: Qwen3-VL's processor needs it. torchaudio is not needed: the API
 # takes no audio references.
 ARG TORCH_INDEX_URL=https://stable.repo.amd.com/rocm/whl-next/
-ARG TORCH_PACKAGES="torch[device-gfx1151]==2.14.0+rocm10.2.0 torchvision[device-gfx1151]==0.29.0+rocm10.2.0"
+ARG TORCH_PACKAGES="torch[device-gfx1151]==2.15.0+rocm10.2.0 torchvision[device-gfx1151]==0.29.2+rocm10.2.0"
 RUN python -m pip install --index-url "${TORCH_INDEX_URL}" ${TORCH_PACKAGES}
 
 WORKDIR /opt/media-api
