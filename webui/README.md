@@ -91,7 +91,7 @@ Ein erneuter Lauf ist idempotent und überschreibt die Zugangsdaten nicht.
 
 | Werkzeug | Nötig für | Fehlt es? |
 |---|---|---|
-| Node ≥ 20.11 | die App | `sudo dnf install nodejs22` |
+| Node ≥ 22 | die App | `sudo dnf install nodejs22` |
 | podman | Container | `sudo dnf install podman` |
 | git | Self-Update | Pflicht |
 | python3 | VRAM-Schätzer | Schätzung bleibt deaktiviert |

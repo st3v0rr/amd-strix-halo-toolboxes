@@ -6,7 +6,7 @@
   "description": "Web UI to manage llama.cpp toolbox containers and GGUF models on an AMD Strix Halo box",
   "license": "MIT",
   "engines": {
-    "node": ">=20.11"
+    "node": ">=22"
   },
   "workspaces": [
     "server",

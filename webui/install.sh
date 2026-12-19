@@ -88,9 +88,8 @@ bold "1/7  Voraussetzungen pruefen"
 command -v node >/dev/null 2>&1 || die "node fehlt. Auf Fedora: sudo dnf install nodejs22"
 NODE_BIN="$(command -v node)"
 NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
-NODE_MINOR="$(node -p 'process.versions.node.split(".")[1]')"
-if (( NODE_MAJOR < 20 || (NODE_MAJOR == 20 && NODE_MINOR < 11) )); then
-  die "Node $(node -v) ist zu alt, benoetigt wird >= 20.11. Auf Fedora: sudo dnf install nodejs22"
+if (( NODE_MAJOR < 22 )); then
+  die "Node $(node -v) ist zu alt, benoetigt wird >= 22. Auf Fedora: sudo dnf install nodejs22"
 fi
 ok "node $(node -v) ($NODE_BIN)"
 
