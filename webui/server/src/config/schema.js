@@ -67,7 +67,7 @@ export const configSchema = z.object({
     .object({ hash: z.string().length(64), hint: z.string(), createdAt: z.string() })
     .nullable()
     .default(null),
-  settings: z.preprocess(carryOverComfyModelsDir, settingsSchema.default({})),
+  settings: z.preprocess(carryOverComfyModelsDir, settingsSchema.prefault({})),
 })
 
 /**
@@ -124,11 +124,12 @@ export const stateSchema = z.object({
   version: z.literal(1).default(1),
   /** imageId -> detected llama-server extra args. Keyed by ID, not tag. */
   featureCache: z
-    .record(z.object({ extraArgs: z.string(), detectedAt: z.string() }))
+    .record(z.string(), z.object({ extraArgs: z.string(), detectedAt: z.string() }))
     .default({}),
   /** tag -> last known local/remote digests and check timestamps. */
   imageStatus: z
     .record(
+      z.string(),
       z.object({
         localDigest: z.string().nullable().default(null),
         remoteDigest: z.string().nullable().default(null),
@@ -140,7 +141,7 @@ export const stateSchema = z.object({
     .default({}),
   /** Back-off deadline after a registry 429, as an ISO timestamp. */
   registryBackoffUntil: z.string().nullable().default(null),
-  jobs: z.array(z.record(z.unknown())).default([]),
+  jobs: z.array(z.record(z.string(), z.unknown())).default([]),
 })
 
 /**
@@ -195,7 +196,7 @@ export const mediaConfigSchema = z.object({
         ]),
       ),
     )
-    .default({}),
+    .prefault({}),
   /**
    * Brought back after a reboot by the same reconciler as the profiles. Set on
    * its own (PUT /media/config, the detail page), never by a start.
@@ -205,18 +206,32 @@ export const mediaConfigSchema = z.object({
 })
 
 /**
+ * Like `.partial()`, but a key the patch leaves out stays out. Zod 4 fills in
+ * a field's default even inside `.optional()`, so a plain `.partial()` would
+ * reset every stored setting a patch does not name.
+ */
+export function patchOf(schema) {
+  const unwrapDefault = (t) => {
+    while (t instanceof z.ZodDefault || t instanceof z.ZodPrefault) t = t.unwrap()
+    return t
+  }
+  return z.object(
+    Object.fromEntries(Object.entries(schema.shape).map(([k, v]) => [k, unwrapDefault(v).optional()])),
+  )
+}
+
+/**
  * The choices "Media API starten" on the Servers page offers, as POST /servers
  * takes them. Merged into the stored settings above: whatever is not named
  * keeps its stored value, so the dialog stays small. Autostart
  * is not among them — like a profile's, it is a setting of its own.
  */
-export const mediaStartSchema = mediaConfigSchema
-  .pick({ name: true, port: true, bindAddress: true })
-  .partial()
-  .extend({ role: z.literal(ROLE.media) })
+export const mediaStartSchema = patchOf(
+  mediaConfigSchema.pick({ name: true, port: true, bindAddress: true }),
+).extend({ role: z.literal(ROLE.media) })
 
 /** Settings that may be changed through the API. */
-export const settingsPatchSchema = settingsSchema.partial().extend({
+export const settingsPatchSchema = patchOf(settingsSchema).extend({
   // Write-only: the API never hands the token back out.
   hfToken: z.string().optional(),
 })

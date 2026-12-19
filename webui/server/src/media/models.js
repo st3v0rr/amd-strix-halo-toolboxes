@@ -40,14 +40,14 @@ const profileSchema = z
     default: z.boolean().default(false),
     available: z.boolean().optional(),
     missing: z.array(z.string()).optional(),
-    tasks_available: z.record(z.boolean()).optional(),
+    tasks_available: z.record(z.string(), z.boolean()).optional(),
     downloadable: z.boolean().optional(),
     // From images with `media-api-models remove`; older ones leave them out.
     removable: z.boolean().optional(),
     removable_bytes: z.number().optional(),
     shared_with: z.array(z.string()).optional(),
   })
-  .passthrough()
+  .loose()
 
 /** The `check --json` document, version 1. Validated: it comes out of a container. */
 export const inventorySchema = z.object({
@@ -65,7 +65,7 @@ export const inventorySchema = z.object({
         default_profile: z.string(),
         profiles: z.array(profileSchema),
       })
-      .passthrough(),
+      .loose(),
   ),
 })
 
