@@ -21,7 +21,7 @@ export function findCard() {
   if (discovered !== undefined) return discovered
 
   const drmDir = path.join(sysfsRoot(), 'class', 'drm')
-  let entries = []
+  let entries
   try {
     entries = fs.readdirSync(drmDir)
   } catch {

@@ -88,7 +88,7 @@ function toBytes(value, unit) {
  * @param {{contexts?: number[], overhead?: number}} [opts]
  */
 export async function estimateVram(absPath, { contexts = [], overhead = 2.0 } = {}) {
-  let mtime = ''
+  let mtime
   try {
     mtime = (await fsp.stat(absPath)).mtimeMs.toString()
   } catch {

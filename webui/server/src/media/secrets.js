@@ -276,7 +276,7 @@ export function createMediaSecrets(dir, io = fs) {
 
     /** Copies a crashed process left behind. */
     removeFetchTokens() {
-      let entries = []
+      let entries
       try {
         entries = fs.readdirSync(dir)
       } catch {

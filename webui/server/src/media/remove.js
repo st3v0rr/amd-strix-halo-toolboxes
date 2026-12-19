@@ -38,7 +38,7 @@ export function parseRemoval(code, stdout, stderr) {
     .split('\n')
     .map((l) => l.trim())
     .filter((l) => l.startsWith('{'))
-  let doc = null
+  let doc
   try {
     doc = lines.length ? JSON.parse(lines.at(-1)) : null
   } catch {

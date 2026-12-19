@@ -1,5 +1,4 @@
 import js from '@eslint/js'
-import react from 'eslint-plugin-react'
 
 /**
  * The one rule that really matters here is the ban on `shell: true`.
@@ -38,11 +37,9 @@ export default [
         EventSource: 'readonly',
       },
     },
-    plugins: { react },
+    // ESLint 10 tracks JSX references itself, so a component used only in
+    // JSX no longer looks unused and needs no React plugin.
     rules: {
-      // Without this, every component imported for JSX looks unused.
-      'react/jsx-uses-vars': 'error',
-      'react/jsx-uses-react': 'error',
       'no-restricted-syntax': [
         'error',
         {

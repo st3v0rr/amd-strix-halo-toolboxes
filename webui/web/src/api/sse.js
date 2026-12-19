@@ -34,7 +34,7 @@ export function useEventStream(path, handlers) {
     const names = new Set(Object.keys(handlersRef.current ?? {}))
     for (const name of names) {
       const listener = (event) => {
-        let data = null
+        let data
         try {
           data = event.data ? JSON.parse(event.data) : null
         } catch {
