@@ -1,7 +1,7 @@
 import { ROLE } from '../../../shared/constants.js'
 import { log } from '../lib/log.js'
 import { registerSecret } from '../lib/redact.js'
-import { createMediaServer, createServer, listServers, startServer } from './servers.js'
+import { createMediaServer, createServer, listServers, specFromProfile, startServer } from './servers.js'
 
 /** Give podman's own socket activation a moment before we start poking it. */
 const BOOT_DELAY_MS = 15_000
@@ -59,23 +59,7 @@ export async function reconcile(ctx, { stagger = STAGGER_MS } = {}) {
         await startServer(ctx, profile.name)
         started.push({ name: profile.name, action: 'gestartet' })
       } else {
-        await createServer(ctx, {
-          name: profile.name,
-          image: profile.image,
-          modelPath: profile.modelPath,
-          mmprojPath: profile.mmprojPath,
-          specType: profile.specType,
-          specDraftModel: profile.specDraftModel,
-          specDraftNMax: profile.specDraftNMax,
-          port: profile.port,
-          ctxSize: profile.ctxSize,
-          gpuLayers: profile.gpuLayers,
-          threads: profile.threads,
-          apiKey: profile.apiKey,
-          extraArgs: profile.extraArgs,
-          rpcPeers: profile.rpcPeers,
-          profileId: profile.id,
-        })
+        await createServer(ctx, specFromProfile(profile))
         started.push({ name: profile.name, action: 'neu angelegt' })
       }
       log.info(`Autostart: Profil '${profile.name}' ist oben.`)

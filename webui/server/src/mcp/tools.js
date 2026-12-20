@@ -1,4 +1,6 @@
 import {
+  ENGINE,
+  IMAGE_REPO,
   JOB_FINISHED_STATUS,
   MEDIA_PORT,
   JOB_STATUS,
@@ -93,6 +95,20 @@ const llamaSpec = {
   },
 }
 
+/**
+ * A Loom server's fields. Loom serves a package (model-specific GPU programs
+ * plus a GGUF) instead of a bare GGUF, and has no context, layer or thread
+ * settings: the package fixes them.
+ */
+const loomSpec = {
+  image: image(`Image-Referenz. Ohne Angabe: ${IMAGE_REPO}:loom.`),
+  modelPath: str('Loom-Paket relativ zum Modellverzeichnis: das Feld "path" aus list_loom_packages.'),
+  port: port('Host-Port, unter dem der Loom-Server erreichbar wird (im Container immer 11434).'),
+  loomPreset: str('Preset des Pakets. Nur nötig, wenn list_loom_packages mehrere nennt.'),
+  apiKey: str('API-Key. Ohne Angabe wird einer erzeugt und zurückgegeben.'),
+  extraArgs: str('Zusätzliche loom-serve-Argumente. Normalerweise leer.'),
+}
+
 /** The media API settings an agent may change, as configure_media_api takes them. */
 const mediaSettings = {
   name: str('Container-Name, Standard "media-api".'),
@@ -150,6 +166,21 @@ async function withServerDefaults(api, spec) {
     threads: s.defaultThreads,
     ...spec,
   }
+}
+
+/** A profile's engine; Loom profiles take a package as modelPath. */
+const profileEngine = {
+  engine: str('"llama" (Standard) oder "loom". Bei "loom" ist modelPath ein Loom-Paket aus list_loom_packages, und ctxSize, gpuLayers, threads, specType und mmprojPath gelten nicht.', {
+    enum: [ENGINE.llama, ENGINE.loom],
+  }),
+  loomPreset: loomSpec.loomPreset,
+}
+
+/** Profile defaults: the settings' for llama-server, the Loom image for Loom. */
+async function withProfileDefaults(api, args) {
+  const filled = await withServerDefaults(api, args)
+  if (args.engine === ENGINE.loom && !args.image) filled.image = `${IMAGE_REPO}:loom`
+  return filled
 }
 
 /** A profile by ID or by name — agents remember names, the API wants IDs. */
@@ -233,7 +264,7 @@ export const tools = [
   {
     name: 'list_servers',
     title: 'Container auflisten',
-    description: 'Alle verwalteten Container mit Rolle (server, rpc, media), Status, Port, Modell und Image.',
+    description: 'Alle verwalteten Container mit Rolle (server, rpc, media), bei Servern der Engine (llama, loom), Status, Port, Modell und Image.',
     inputSchema: obj(),
     annotations: READ,
     run: (_args, api) => api('GET', '/servers'),
@@ -250,7 +281,7 @@ export const tools = [
     name: 'get_server_health',
     title: 'Server-Gesundheit',
     description:
-      'Fragt ab, ob ein Container antwortet: /health beim llama-server (zeigt, ob das Modell geladen ist), /healthz bei der Media API, TCP beim RPC-Worker.',
+      'Fragt ab, ob ein Container antwortet: /health beim llama-server (zeigt, ob das Modell geladen ist) und beim Loom-Server (der seinen Port erst nach dem Laden öffnet; bis dahin loading=true), /healthz bei der Media API, TCP beim RPC-Worker.',
     inputSchema: obj({ name }, ['name']),
     annotations: READ,
     run: ({ name }, api) => api('GET', `/servers/${enc(name)}/health`),
@@ -275,6 +306,16 @@ export const tools = [
     async run({ replace = false, ...spec }, api) {
       return api('POST', '/servers', { body: { ...(await withServerDefaults(api, spec)), replace } })
     },
+  },
+  {
+    name: 'create_loom_server',
+    title: 'Loom-Server starten',
+    description:
+      'Erzeugt und startet einen Server mit AMDs Loom für ein Loom-Paket (list_loom_packages). Für Qwen4 deutlich schneller als llama-server. Die Anfragen müssen als "model" den Container-Namen nennen — Loom lehnt andere Namen ab. Die Antwort enthält den API-Key; ein Loom-Server ist erst nach dem Laden des Modells erreichbar (get_server_health).',
+    inputSchema: obj({ name, ...loomSpec, replace }, ['name', 'modelPath', 'port']),
+    annotations: WRITE,
+    run: ({ replace = false, ...spec }, api) =>
+      api('POST', '/servers', { body: { image: `${IMAGE_REPO}:loom`, ...spec, engine: ENGINE.loom, replace } }),
   },
   {
     name: 'create_rpc_worker',
@@ -368,12 +409,13 @@ export const tools = [
       {
         name: str('Profilname, zugleich der Container-Name beim Start.'),
         ...llamaSpec,
+        ...profileEngine,
         autostart: bool('Beim Booten der Box automatisch starten. Standard: false.'),
       },
       ['name', 'modelPath', 'port'],
     ),
     annotations: WRITE,
-    run: async (args, api) => api('POST', '/profiles', { body: await withServerDefaults(api, args) }),
+    run: async (args, api) => api('POST', '/profiles', { body: await withProfileDefaults(api, args) }),
   },
   {
     name: 'update_profile',
@@ -384,6 +426,7 @@ export const tools = [
         profile: str('ID oder Name des Profils.'),
         name: str('Neuer Profilname.'),
         ...llamaSpec,
+        ...profileEngine,
         autostart: bool('Beim Booten automatisch starten.'),
       },
       ['profile'],
@@ -434,6 +477,15 @@ export const tools = [
     inputSchema: obj({ refresh: bool('Verzeichnis neu einlesen statt den Cache zu nutzen.') }),
     annotations: READ,
     run: ({ refresh }, api) => (refresh ? api('POST', '/models/refresh') : api('GET', '/models')),
+  },
+  {
+    name: 'list_loom_packages',
+    title: 'Loom-Pakete auflisten',
+    description:
+      'Die Loom-Pakete im Modellverzeichnis (installiert mit loom-fetch): Pfad (für create_loom_server), Modell-ID, Presets und Größe der Gewichte.',
+    inputSchema: obj({}),
+    annotations: READ,
+    run: (_args, api) => api('GET', '/models/loom'),
   },
   {
     name: 'delete_model',

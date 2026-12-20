@@ -3,12 +3,12 @@ import { randomUUID } from 'node:crypto'
 import express from 'express'
 import { z } from 'zod'
 
-import { NAME_RE, PORT_MAX, PORT_MIN, SPEC_TYPES } from '../../../shared/constants.js'
+import { ENGINE, NAME_RE, PORT_MAX, PORT_MIN, SPEC_TYPES } from '../../../shared/constants.js'
 import { conflict, notFound } from '../lib/errors.js'
 import { registerSecret, unregisterSecret } from '../lib/redact.js'
 import { validate } from '../lib/validate.js'
 import { reconcile } from '../podman/autostart.js'
-import { createServer, generateApiKey } from '../podman/servers.js'
+import { createServer, generateApiKey, specFromProfile } from '../podman/servers.js'
 
 const profileBody = z.object({
   name: z.string().regex(NAME_RE),
@@ -26,6 +26,8 @@ const profileBody = z.object({
   extraArgs: z.string().max(1024).default(''),
   rpcPeers: z.array(z.string().min(1).max(300)).max(32).default([]),
   autostart: z.boolean().default(false),
+  engine: z.enum([ENGINE.llama, ENGINE.loom]).default(ENGINE.llama),
+  loomPreset: z.string().max(100).default(''),
 })
 
 const idParams = z.object({ id: z.string().min(1) })
@@ -125,27 +127,10 @@ export function profileRoutes(ctx) {
       if (!profile) throw notFound(`Profil ${req.params.id} ist unbekannt.`)
 
       const logs = []
-      const result = await createServer(
-        ctx,
-        {
-          name: profile.name,
-          image: profile.image,
-          modelPath: profile.modelPath,
-          mmprojPath: profile.mmprojPath,
-          specType: profile.specType,
-          specDraftModel: profile.specDraftModel,
-          specDraftNMax: profile.specDraftNMax,
-          port: profile.port,
-          ctxSize: profile.ctxSize,
-          gpuLayers: profile.gpuLayers,
-          threads: profile.threads,
-          apiKey: profile.apiKey,
-          extraArgs: profile.extraArgs,
-          rpcPeers: profile.rpcPeers,
-          profileId: profile.id,
-        },
-        { replace: req.body?.replace === true, onLog: (l) => logs.push(l) },
-      )
+      const result = await createServer(ctx, specFromProfile(profile), {
+        replace: req.body?.replace === true,
+        onLog: (l) => logs.push(l),
+      })
       res.status(201).json({ ...result, logs })
     } catch (err) {
       next(err)

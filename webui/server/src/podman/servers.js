@@ -4,9 +4,11 @@ import { randomBytes } from 'node:crypto'
 
 import {
   CONTAINER_PORT,
+  ENGINE,
   IMAGE_REPO,
   MEDIA_CONTAINER_DATA_DIR,
   MEDIA_CONTAINER_MODELS_DIR,
+  LOOM_SECRET_MOUNT,
   MEDIA_PORT,
   NAME_RE,
   PORT_MAX,
@@ -22,6 +24,8 @@ import { log } from '../lib/log.js'
 import { registerSecret } from '../lib/redact.js'
 import { mtpLayers } from '../models/gguf.js'
 import { safeResolve } from '../models/paths.js'
+import { kindOfRef } from '../images/catalog.js'
+import { checkLoomPackage, loomKeyPath, removeLoomKey, writeLoomKey } from '../loom/packages.js'
 import {
   assertMediaImageAllowed,
   checkMediaConfig,
@@ -31,6 +35,7 @@ import {
   verifyMediaMounts,
 } from '../media/config.js'
 import {
+  buildLoomRunArgv,
   buildMediaRunArgv,
   buildRpcRunArgv,
   buildRunArgv,
@@ -38,7 +43,7 @@ import {
   normalizeModelPath,
   rpcCacheVolume,
 } from './argv.js'
-import { buildLabels, buildMediaLabels, buildRpcLabels, parseLabels } from './labels.js'
+import { buildLabels, buildLoomLabels, buildMediaLabels, buildRpcLabels, parseLabels } from './labels.js'
 import {
   containerExists,
   createVerified,
@@ -166,7 +171,8 @@ export function apiKeyFromCommand(command) {
  * Turn a running container back into a profile the user can save.
  *
  * Everything a profile needs is already on the container as a label, except the
- * key — see apiKeyFromCommand. Fields a container predating a given label does
+ * key — see apiKeyFromCommand. A Loom server's key is not in its command at all
+ * but in its key file; the caller fills that in (see readLoomKey). Fields a container predating a given label does
  * not carry come back as the same defaults a fresh profile would have, so the
  * dialog opens on something sane rather than on nulls.
  *
@@ -189,9 +195,38 @@ export function profileFromContainer(server) {
     apiKey: apiKeyFromCommand(server.command),
     extraArgs: server.extraArgs ?? '',
     rpcPeers: server.rpcPeers ?? [],
+    engine: server.engine ?? ENGINE.llama,
+    loomPreset: server.loomPreset ?? '',
     // Never inherited: a container running now says nothing about whether the
     // user wants it back after a reboot.
     autostart: false,
+  }
+}
+
+/**
+ * The start spec a saved profile stands for. One place for it, since three
+ * start a profile (the servers route, the profile's launch, autostart) and a
+ * field missing from one of them would silently start something else.
+ */
+export function specFromProfile(profile) {
+  return {
+    name: profile.name,
+    engine: profile.engine ?? ENGINE.llama,
+    image: profile.image,
+    modelPath: profile.modelPath,
+    mmprojPath: profile.mmprojPath,
+    specType: profile.specType,
+    specDraftModel: profile.specDraftModel,
+    specDraftNMax: profile.specDraftNMax,
+    port: profile.port,
+    ctxSize: profile.ctxSize,
+    gpuLayers: profile.gpuLayers,
+    threads: profile.threads,
+    apiKey: profile.apiKey,
+    extraArgs: profile.extraArgs,
+    rpcPeers: profile.rpcPeers,
+    loomPreset: profile.loomPreset ?? '',
+    profileId: profile.id,
   }
 }
 
@@ -396,6 +431,27 @@ export async function probeRpcPeers(peers, timeoutMs = 2000) {
 }
 
 /**
+ * The image has to fit the engine: a Loom image runs no llama-server and a
+ * llama-server image no Loom, and either mix-up would only show as a container
+ * that dies on start. Images outside the catalog (custom, allowed by the
+ * setting) are the user's call.
+ */
+function checkImageEngine(image, engine) {
+  const kind = kindOfRef(image)
+  if (!kind) return
+  if (engine === ENGINE.loom && kind !== 'loom') {
+    throw badRequest(`${image} ist kein Loom-Image. Für Loom das Image ${IMAGE_REPO}:loom wählen.`)
+  }
+  if (engine !== ENGINE.loom && kind !== 'llama') {
+    throw badRequest(
+      kind === 'loom'
+        ? `${image} ist das Loom-Image. Für einen Loom-Server die Engine „Loom“ wählen.`
+        : `${image} ist kein llama-server-Image.`,
+    )
+  }
+}
+
+/**
  * Create and start a container.
  *
  * @param {object} ctx
@@ -403,6 +459,8 @@ export async function probeRpcPeers(peers, timeoutMs = 2000) {
  * @param {{replace?: boolean, onLog?: (line: string) => void}} [opts]
  */
 export async function createServer(ctx, spec, { replace = false, onLog = () => {} } = {}) {
+  if (spec.engine === ENGINE.loom) return createLoomServer(ctx, spec, { replace, onLog })
+  checkImageEngine(spec.image, ENGINE.llama)
   const settings = ctx.settings
   const exists = await containerExists(spec.name)
   if (exists && !replace) {
@@ -507,6 +565,92 @@ export async function createServer(ctx, spec, { replace = false, onLog = () => {
     specType: spec.specType ?? '',
     specDraftModel: specDraftRel,
     rpcPeers,
+  }
+}
+
+/**
+ * Create and start a Loom server.
+ *
+ * The same lifecycle as a llama-server — a `server` with a name, a port, a key
+ * and a profile — but a different container: the image publishes Loom behind
+ * its own auth proxy, the model is a Loom package, and the key is a file. No
+ * feature detection: the Loom image takes no llama-server flags.
+ *
+ * The package is checked before anything is replaced, so a bad start leaves a
+ * running server as it was. The key file is written last before podman runs,
+ * and only removed again when the container that would have used it was never
+ * created.
+ *
+ * @param {object} ctx
+ * @param {object} spec name, image, modelPath (package directory), port, apiKey, loomPreset, extraArgs, profileId
+ * @param {{replace?: boolean, onLog?: (line: string) => void}} [opts]
+ */
+export async function createLoomServer(ctx, spec, { replace = false, onLog = () => {} } = {}) {
+  const settings = ctx.settings
+  checkImageEngine(spec.image, ENGINE.loom)
+  const exists = await containerExists(spec.name)
+  if (exists && !replace) {
+    throw conflict(`Ein Container namens '${spec.name}' existiert bereits.`, { existing: spec.name })
+  }
+  await validateCommon(ctx, spec, { ignoreName: exists ? spec.name : undefined })
+  const pkg = checkLoomPackage(settings.modelsDir, spec.modelPath, spec.loomPreset ?? '')
+
+  // `podman run` would pull a missing image inside the request; the images
+  // page does that with progress.
+  if (!(await imageId(spec.image))) {
+    throw failedDependency(`Das Image ${spec.image} liegt nicht lokal vor. Lade es zuerst unter „Images“.`)
+  }
+
+  if (exists) {
+    onLog(`Ersetze vorhandenen Container '${spec.name}' …`)
+    closeLogSession(spec.name)
+    await stopContainer(spec.name)
+    await removeContainer(spec.name, { force: true })
+  }
+
+  const apiKey = spec.apiKey || generateApiKey()
+  registerSecret(apiKey)
+  const extraArgs = (spec.extraArgs ?? '').trim()
+  const keyFile = writeLoomKey(spec.name, apiKey)
+
+  const labels = buildLoomLabels({
+    profileId: spec.profileId,
+    modelPath: pkg.rel,
+    image: spec.image,
+    hostPort: spec.port,
+    loomPreset: pkg.preset,
+    extraArgs,
+  })
+  const argv = buildLoomRunArgv({
+    containerName: spec.name,
+    image: spec.image,
+    hostPort: spec.port,
+    modelsDir: settings.modelsDir,
+    modelPath: pkg.rel,
+    keyFile,
+    loomPreset: pkg.preset,
+    extraArgs,
+    labels,
+  })
+
+  onLog(`Starte Loom-Server ${spec.name} (${pkg.id}) auf Port ${spec.port} …`)
+  let id
+  try {
+    id = await runContainer(argv)
+  } catch (err) {
+    if (!(await containerExists(spec.name))) removeLoomKey(spec.name)
+    throw err
+  }
+  log.info(`Loom-Server '${spec.name}' gestartet (${id.slice(0, 12)})`)
+
+  return {
+    name: spec.name,
+    id,
+    engine: ENGINE.loom,
+    apiKey,
+    modelName: spec.name,
+    loomPreset: pkg.preset,
+    extraArgs,
   }
 }
 
@@ -683,6 +827,16 @@ async function guardStart(ctx, server) {
   const gpuOptions = { required: server.role !== ROLE.media || server.mediaBackend !== 'mock' }
   verifyGpuDevices(info, gpuOptions)
   const verifyGpu = (_mounts, current) => verifyGpuDevices(current, gpuOptions)
+  // The Loom image exits 2 without its key, and the restart policy would loop
+  // on that. The key file has to be where the container mounts it from.
+  if (server.engine === ENGINE.loom) {
+    const mount = (info?.Mounts ?? []).find((m) => m.Destination === LOOM_SECRET_MOUNT)
+    if (!mount?.Source || !fs.existsSync(mount.Source)) {
+      throw failedDependency(
+        `Der API-Key von '${server.name}' fehlt (${mount?.Source ?? loomKeyPath(server.name)}). Den Server neu anlegen, dann bekommt er einen neuen.`,
+      )
+    }
+  }
   if (server.role !== ROLE.media) return verifyGpu
   // Check the image recorded on the container, not merely today's saved
   // settings. A custom image may have been created while custom images were
@@ -723,10 +877,12 @@ export async function restartServer(ctx, name) {
 }
 
 export async function deleteServer(name) {
-  await getServer(name)
+  const server = await getServer(name)
   closeLogSession(name)
   await stopContainer(name)
   await removeContainer(name, { force: true })
+  // Its key goes with it: a later server of the same name gets its own.
+  if (server.engine === ENGINE.loom) removeLoomKey(name)
   invalidatePsCache()
   return { removed: name }
 }
@@ -786,6 +942,12 @@ export async function serverHealth(name) {
     }
     return { reachable: true, status: res.status, body: parsed, peers }
   } catch (err) {
+    // The Loom image opens its port only once the model is ready, so a
+    // refused connection from a running container means "still loading" —
+    // what a llama-server says with a 503.
+    if (server.engine === ENGINE.loom && err.cause?.code === 'ECONNREFUSED') {
+      return { reachable: false, loading: true, reason: 'Modell wird geladen', peers }
+    }
     return {
       reachable: false,
       reason: err.name === 'AbortError' ? 'Zeitüberschreitung' : err.message,

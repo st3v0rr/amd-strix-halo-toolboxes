@@ -39,20 +39,24 @@ Without a key the container refuses to start (exit 2).
 
 ## Running it
 
+The web interface starts Loom servers with exactly this command (`server/test/loom-parity.test.js` holds it to every flag here). By hand:
+
 ```bash
-podman run -d --name qwen4-loom \
-  --device /dev/dri --device /dev/kfd --group-add keep-groups \
+podman run -d --restart unless-stopped \
+  --device /dev/dri --device /dev/kfd --group-add video --group-add render \
   --security-opt seccomp=unconfined --cap-drop=all --security-opt=no-new-privileges \
-  -p 0.0.0.0:11434:11434 \
-  -v /root/models/loom/Qwen4-35B-A3B:/models/package:ro,z \
-  -v /root/.config/loom/api-key:/run/secrets/api-key:ro,z \
-  -e MODEL_PATH=/models/package \
+  -p 11434:11434 --name qwen4-loom \
+  -v $HOME/models:/workspace/models:ro,z \
+  -v $HOME/.config/strix-halo-webui/loom-keys/qwen4-loom.key:/run/secrets/api-key:ro,z \
+  -e MODEL_PATH=/workspace/models/loom/Qwen4-35B-A3B \
   -e API_KEY_FILE=/run/secrets/api-key \
-  -e LOOM_MODEL_NAME=qwen4 \
+  -e LOOM_MODEL_NAME=qwen4-loom \
   docker.io/st3v0rr/amd-strix-halo-toolboxes:loom
 ```
 
-The package mount may be read-only. A model is ready about 10–20 seconds after the start, once its kernels are compiled.
+The whole model tree is mounted read-only: Loom only reads its package, and a GGUF shared with `llama.cpp` stays where it is. The key file holds the key on one line, mode 0600. The web interface names the model after the container, so clients send the container's name as `model`.
+
+A model is ready about 10–20 seconds after the start, once its kernels are compiled.
 
 | Variable | Default | Meaning |
 |---|---|---|
