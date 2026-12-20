@@ -18,7 +18,8 @@ Published as `:loom`, plus immutable `:loom_<timestamp>` tags.
 
 - **hrx-loom**, pinned in [`requirements.txt`](requirements.txt). No ROCm: Loom drives the GPU through the kernel driver, so the image only needs `/dev/dri` and `/dev/kfd`.
 - **Caddy**, pinned by version and SHA-512, as the only way in.
-- **[`entrypoint.sh`](entrypoint.sh)** starts `loom-serve` on the container's loopback, waits until the model is listed, then starts Caddy on the published port. If either process exits, the container stops.
+- **[`entrypoint.sh`](entrypoint.sh)** starts `loom-serve` on the container's loopback, waits until the model is listed, then starts Caddy on the published port. If any of its processes exits, the container stops.
+- **[`model-alias.py`](model-alias.py)**, between Caddy and `loom-serve` for chat and completion requests: Loom routes by the `model` field and refuses every other name, while llama-server ignores it. This sets the field to the served name, so clients set up for llama-server keep working whatever name they send. Standard library only, loopback only, logs nothing. `LOOM_ANY_MODEL=0` turns it off.
 
 No model weights: a Loom package comes from a mount.
 
@@ -63,7 +64,8 @@ A model is ready about 10–20 seconds after the start, once its kernels are com
 | `MODEL_PATH` | — | Loom package directory, or its `model.json` |
 | `API_KEY_FILE` / `API_KEY` | — | the bearer token clients must send; the file wins |
 | `PORT` | `11434` | the published port inside the container |
-| `LOOM_MODEL_NAME` | the card's model ID | the name clients send as `model` |
+| `LOOM_MODEL_NAME` | the card's model ID | the name Loom serves the model under (`GET /v1/models`) |
+| `LOOM_ANY_MODEL` | `1` | `1`: any `model` in a chat or completion request is served, as llama-server does; `0`: only the served name |
 | `LOOM_MODEL_KIND` | `text` | the package's service kind |
 | `LOOM_PRESET` | the card's selected preset | named preset, for cards with several |
 | `LOOM_POOL_BACKING` | `fixed` | `fixed` reserves memory up front and measured about 2 % faster; `elastic` allows `LOOM_MEMORY_BYTES` |
@@ -73,7 +75,22 @@ A model is ready about 10–20 seconds after the start, once its kernels are com
 
 Arguments after the image name go to `loom-serve`.
 
-**Unlike `llama-server`, Loom routes by the `model` field**: a request naming another model gets an error. `GET /v1/models` lists the one name it answers to. `LOOM_MODEL_NAME` sets that name with a Loom deployment document, so the read-only package needs no change.
+**Loom routes by the `model` field**, unlike `llama-server`. By default the image accepts any name anyway (see `model-alias.py`); `GET /v1/models` lists the served one, which `LOOM_MODEL_NAME` sets through a Loom deployment document, so the read-only package needs no change.
+
+## What differs from llama-server
+
+Checked against the same model on llama-server (December 2026, Loom 0.3.0, Qwen4 package):
+
+| Works as with llama-server | Not available with Loom |
+|---|---|
+| chat completions, streaming with usage | `stop` sequences (accepted, ignored) |
+| image input (`image_url`), if the package has a projector | `response_format` / JSON schema (accepted, ignored) |
+| tool calls | `logprobs`, `n` > 1 (one choice, `logprobs: null`) |
+| thinking, separated as `reasoning_content` | presence and frequency penalties (ignored) |
+| temperature, top_p, top_k, seed | `/v1/completions` (only for packages that declare it) |
+| any `model` name | `/v1/messages` (Anthropic), `/v1/responses`, embeddings |
+
+Loom's documentation says as much: `stop`, penalties and `response_format` are passed to the model program, which may ignore them. A client that relies on any of the right-hand column belongs on a llama-server.
 
 ## Packages
 

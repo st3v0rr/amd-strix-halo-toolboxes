@@ -13,6 +13,10 @@
 #   LOOM_MODEL_NAME       the model name clients send (default: the card's model
 #                         ID). Unlike llama-server, Loom routes by this name, so
 #                         a request naming anything else gets an error.
+#   LOOM_ANY_MODEL        1 (default): accept any model name in chat and
+#                         completion requests, as llama-server does, by
+#                         rewriting it to the served name; 0: Loom's own
+#                         routing, which refuses other names
 #   LOOM_MODEL_KIND       the package's service kind (default text)
 #   LOOM_PRESET           named preset of the package (default: the card's own)
 #   LOOM_POOL_BACKING     fixed (default) or elastic
@@ -28,7 +32,10 @@ fail() { echo "loom-entrypoint: $*" >&2; exit 2; }
 
 PORT="${PORT:-11434}"
 export LOOM_INTERNAL_PORT="${LOOM_INTERNAL_PORT:-8081}"
-[[ "$PORT" != "$LOOM_INTERNAL_PORT" ]] || fail "PORT must differ from LOOM_INTERNAL_PORT ($LOOM_INTERNAL_PORT)."
+ALIAS_PORT="${LOOM_ALIAS_PORT:-8082}"
+[[ "$PORT" != "$LOOM_INTERNAL_PORT" && "$PORT" != "$ALIAS_PORT" ]] \
+  || fail "PORT must differ from the internal ports ($LOOM_INTERNAL_PORT, $ALIAS_PORT)."
+case "${LOOM_ANY_MODEL:-1}" in 0|1) ;; *) fail "LOOM_ANY_MODEL must be 0 or 1." ;; esac
 
 # Fail closed: no key, no service.
 KEY=""
@@ -86,8 +93,10 @@ esac
 
 LOOM_PID=""
 CADDY_PID=""
+ALIAS_PID=""
 stop() {
   [[ -z "$CADDY_PID" ]] || kill -TERM "$CADDY_PID" 2>/dev/null || true
+  [[ -z "$ALIAS_PID" ]] || kill -TERM "$ALIAS_PID" 2>/dev/null || true
   [[ -z "$LOOM_PID" ]] || kill -TERM "$LOOM_PID" 2>/dev/null || true
   wait 2>/dev/null || true
   exit 143
@@ -114,14 +123,31 @@ until curl -fsS "http://127.0.0.1:${LOOM_INTERNAL_PORT}/v1/models" 2>/dev/null |
   fi
   sleep 2
 done
+CHAT_UPSTREAM="127.0.0.1:${LOOM_INTERNAL_PORT}"
+PIDS=("$LOOM_PID")
+if [[ "${LOOM_ANY_MODEL:-1}" == "1" ]]; then
+  SERVED="$(curl -fsS "http://127.0.0.1:${LOOM_INTERNAL_PORT}/v1/models" \
+    | python -c 'import json, sys; print(json.load(sys.stdin)["data"][0]["id"])')"
+  python /usr/local/lib/loom/model-alias.py "$ALIAS_PORT" "$LOOM_INTERNAL_PORT" "$SERVED" &
+  ALIAS_PID=$!
+  PIDS+=("$ALIAS_PID")
+  until curl -s -o /dev/null "http://127.0.0.1:${ALIAS_PORT}/" 2>/dev/null; do
+    kill -0 "$ALIAS_PID" 2>/dev/null || { echo "loom-entrypoint: model-alias failed to start." >&2; exit 1; }
+    sleep 0.2
+  done
+  CHAT_UPSTREAM="127.0.0.1:${ALIAS_PORT}"
+  echo "loom-entrypoint: any model name is served as ${SERVED}"
+fi
 echo "loom-entrypoint: model ready, publishing port ${PORT}"
 
-LOOM_API_KEY="$KEY" PORT="$PORT" caddy run --config /etc/caddy/Caddyfile --adapter caddyfile &
+LOOM_API_KEY="$KEY" PORT="$PORT" LOOM_CHAT_UPSTREAM="$CHAT_UPSTREAM" \
+  caddy run --config /etc/caddy/Caddyfile --adapter caddyfile &
 CADDY_PID=$!
+PIDS+=("$CADDY_PID")
 
 # Whichever exits first takes the container down with it.
-wait -n "$LOOM_PID" "$CADDY_PID" && code=0 || code=$?
+wait -n "${PIDS[@]}" && code=0 || code=$?
 echo "loom-entrypoint: a process exited ($code); stopping." >&2
-kill -TERM "$LOOM_PID" "$CADDY_PID" 2>/dev/null || true
+kill -TERM "${PIDS[@]}" 2>/dev/null || true
 wait 2>/dev/null || true
 exit "$(( code == 0 ? 1 : code ))"

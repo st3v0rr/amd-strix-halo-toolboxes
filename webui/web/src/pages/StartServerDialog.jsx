@@ -252,8 +252,8 @@ export function StartServerDialog({ onClose, initial }) {
         </div>
         {isLoom ? (
           <p className="hint">
-            Anfragen nennen als <code>model</code> den Containernamen (<code>{form.name || '…'}</code>): Loom
-            lehnt andere Modellnamen ab, anders als llama-server.
+            Loom kann kein <code>stop</code>, keine JSON-Schema-Ausgabe, keine Logprobs und kein{' '}
+            <code>/v1/messages</code>. Clients, die das brauchen, bleiben auf llama.cpp.
           </p>
         ) : null}
 

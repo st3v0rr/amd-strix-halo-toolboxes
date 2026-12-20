@@ -222,7 +222,7 @@ export function ServerDetail() {
                   <dt>Modellname</dt>
                   <dd>
                     <code>{s.name}</code>{' '}
-                    <span className="small faint">— Anfragen müssen ihn als „model“ nennen</span>
+                    <span className="small faint">— andere Namen nimmt der Server ebenfalls an</span>
                   </dd>
                   <dt>API-Key</dt>
                   <dd>
