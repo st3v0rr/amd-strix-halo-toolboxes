@@ -225,6 +225,30 @@ Unterschiede zu llama-server:
   Datei, verweigert der Server den Start, statt in eine Neustart-Schleife zu
   laufen; beim Entfernen des Containers wird sie mitgelöscht.
 
+### Loom-Pakete
+
+Die Seite **Loom-Pakete** listet, was im Modellverzeichnis liegt — mit Modell,
+Preset, Größe und dem Server, der es benutzt —, startet ein Paket als Server und
+löscht eines, das kein Server mehr braucht. **Paket holen** zeigt die Pakete,
+die loom-fun auf Hugging Face für den Strix Halo veröffentlicht (nur von dort:
+ein Paket enthält GPU-Programme, die Loom ungeprüft ausführt), mit ihren Presets
+samt Kontextgröße und den Messwerten des Pakets gegen llama.cpp.
+
+`loom-fetch` lädt über eine einzige Verbindung, für eine Paket-GGUF Stunden.
+Deshalb läuft das Holen in drei Schritten: `loom-fetch --dry-run` sagt, woraus
+das Paket besteht; die großen Dateien lädt `hf download` — derselbe schnelle Weg
+wie jeder GGUF-Download hier — in den normalen Modellbaum (`<Repo-Name>/…`);
+dann installiert `loom-fetch` das Paket unter `loom/<Name>` und verlinkt diese
+Dateien per Hardlink hinein, nachdem es sie gegen die Prüfsummen der Karte
+geprüft hat. Eine GGUF, die schon im Baum liegt, wird nicht noch einmal geladen,
+und eine fürs Paket geladene steht auch llama.cpp zur Verfügung. Liegt unter
+dem Repo-Namen eine gleichnamige Datei anderer Größe, landet der Download unter
+`<Owner>__<Repo-Name>`, statt sie zu überschreiben. Ein abgebrochener Abruf
+hinterlässt kein halbes Paket; **Fortsetzen** nimmt die bereits geladenen
+Dateien mit. Die GGUFs eines Pakets erscheinen nicht unter Llama.cpp-Modelle,
+und beim Löschen eines Pakets bleiben die Dateien, die es mit dem Baum teilt,
+dort liegen.
+
 Loom selbst kennt keine Authentifizierung; im Image steht ein Caddy davor, der
 den Schlüssel prüft und nur Chat, Completions und die Modellliste durchlässt.
 Bis das Modell geladen ist (etwa 10–20 Sekunden), ist der Port zu; die
