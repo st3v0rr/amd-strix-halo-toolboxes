@@ -1,0 +1,4 @@
+# The Loom SDK (compiler, runtime, loom-serve, loom-fetch). The hf extra is for
+# loom-fetch, which installs packages from Hugging Face.
+hrx-loom[hf]==0.3.0
+huggingface_hub==2.8.0

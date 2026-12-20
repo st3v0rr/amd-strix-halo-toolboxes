@@ -1,0 +1,48 @@
+name: Poll hrx-loom releases
+
+# Reports, does not rebuild. hrx-loom is pinned in toolboxes_loom/requirements.txt
+# because the Loom packages on Hugging Face are generated for one SDK version:
+# a newer SDK may not load the packages a box runs. When PyPI has a newer
+# release, this opens one issue (and leaves it at that until it is closed), so
+# the bump happens by hand after the packages in use were checked on the box.
+on:
+  schedule:
+    - cron: '45 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Compare the pin with PyPI
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PINNED=$(sed -n 's/^hrx-loom\(\[[^]]*\]\)\{0,1\}==\([^ ]*\).*/\2/p' toolboxes_loom/requirements.txt)
+          [[ -n "$PINNED" ]] || { echo "no hrx-loom pin found in toolboxes_loom/requirements.txt"; exit 1; }
+          LATEST=$(curl -fsSL https://pypi.org/pypi/hrx-loom/json | jq -r .info.version)
+          echo "pinned ${PINNED}, PyPI ${LATEST}"
+          NEWEST=$(printf '%s\n%s\n' "$PINNED" "$LATEST" | sort -V | tail -n1)
+          if [[ "$NEWEST" == "$PINNED" ]]; then echo "up to date"; exit 0; fi
+          TITLE="hrx-loom ${LATEST} is available (pinned: ${PINNED})"
+          if gh issue list --state open --search "in:title \"hrx-loom ${LATEST}\"" --json number -q '.[].number' | grep -q .; then
+            echo "issue already open"; exit 0
+          fi
+          gh issue create --title "$TITLE" --body "$(cat <<EOF
+          PyPI has hrx-loom ${LATEST}; toolboxes_loom/requirements.txt pins ${PINNED}.
+
+          Before bumping the pin:
+          - build the image on a Strix Halo box and start the Loom packages the boxes use;
+          - check that they still load (the packages name the SDK version they were generated for) and that throughput holds;
+          - check the release notes for changes to loom-serve's flags, deployment documents or HTTP routes (the Caddyfile allows only chat, completions and the model list).
+          EOF
+          )"
