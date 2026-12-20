@@ -153,7 +153,7 @@ von dieser Anwendung. Zwei Wege aus der Sackgasse, beide unter
 
 ## Server starten
 
-Alle drei Startdialoge der Server-Seite — llama.cpp, RPC-Worker, Media API —
+Alle drei Startdialoge der Server-Seite — LLM-Server (llama.cpp oder Loom), RPC-Worker, Media API —
 haben denselben Hinweis: **Läuft bereits** nennt die laufenden Container
 derselben Art mit ihrem Port, und belegt ein laufender Container schon den
 gewählten Host-Port, steht darüber rot ein **Portkonflikt**; Starten bleibt dann

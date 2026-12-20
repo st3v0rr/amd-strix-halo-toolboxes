@@ -61,7 +61,7 @@ export function Servers() {
           Media API starten
         </button>
         <button className="btn btn-primary" type="button" onClick={() => setStarting(true)}>
-          llama.cpp starten
+          LLM-Server starten
         </button>
       </PageHead>
 
@@ -71,7 +71,7 @@ export function Servers() {
         <div className="empty">Wird geladen …</div>
       ) : list.length === 0 ? (
         <div className="empty">
-          Noch kein Server angelegt. Über „llama.cpp starten“ geht es los.
+          Noch kein Server angelegt. Über „LLM-Server starten“ geht es los — mit llama.cpp oder Loom.
         </div>
       ) : (
         <div className="card table-wrap">
