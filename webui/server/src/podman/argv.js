@@ -2,6 +2,7 @@ import {
   CONTAINER_MODELS_DIR,
   CONTAINER_PORT,
   EXTRA_ARGS_OLD,
+  LOOM_SECRET_MOUNT,
   MEDIA_CONTAINER_DATA_DIR,
   MEDIA_CONTAINER_MODELS_DIR,
   MEDIA_PORT,
@@ -244,6 +245,78 @@ export function buildRpcRunArgv(spec) {
     '-c',
   )
 
+  return argv
+}
+
+/**
+ * Builds the `podman run` argv for a Loom server.
+ *
+ * Another sibling of buildRunArgv rather than a branch in it, for the reason
+ * the others are: buildRunArgv is a transcription of run-llama-server.sh that
+ * dev/parity diffs against the real script. The reference here is the
+ * hardened command in toolboxes_loom/README.md, and
+ * server/test/loom-parity.test.js holds this argv to every flag in it.
+ *
+ * Same devices, groups and restart policy as llama-server, plus what the image
+ * can do without: no capabilities and no privilege escalation. The model tree
+ * is mounted read-only (Loom only reads its package), the key is a read-only
+ * file, and the package is served under the container's name, since Loom
+ * routes requests by their `model` field. Extra arguments go to loom-serve.
+ *
+ * @param {object} spec
+ * @param {string} spec.containerName also the model name clients send
+ * @param {string} spec.image
+ * @param {number} spec.hostPort
+ * @param {string} spec.modelsDir absolute host path
+ * @param {string} spec.modelPath package directory, relative to modelsDir
+ * @param {string} spec.keyFile absolute host path of the key file
+ * @param {string} [spec.loomPreset] '' means the card's own
+ * @param {string} [spec.extraArgs]
+ * @param {Record<string,string>} [spec.labels]
+ * @returns {string[]}
+ */
+export function buildLoomRunArgv(spec) {
+  const { containerName, image, hostPort, modelsDir, modelPath, keyFile, loomPreset = '', extraArgs = '', labels = {} } = spec
+  const rel = normalizeModelPath(modelPath)
+  const argv = [
+    'run',
+    '-d',
+    '--restart',
+    'unless-stopped',
+    '--device',
+    '/dev/dri',
+    '--device',
+    '/dev/kfd',
+    '--group-add',
+    'video',
+    '--group-add',
+    'render',
+    '--security-opt',
+    'seccomp=unconfined',
+    '--cap-drop=all',
+    '--security-opt=no-new-privileges',
+    '-p',
+    `${hostPort}:${CONTAINER_PORT}`,
+    '--name',
+    containerName,
+  ]
+  for (const [key, value] of Object.entries(labels)) {
+    argv.push('--label', `${key}=${value}`)
+  }
+  argv.push(
+    '-v',
+    `${modelsDir}:${CONTAINER_MODELS_DIR}:ro,z`,
+    '-v',
+    `${keyFile}:${LOOM_SECRET_MOUNT}:ro,z`,
+    '-e',
+    `MODEL_PATH=${CONTAINER_MODELS_DIR}/${rel}`,
+    '-e',
+    `API_KEY_FILE=${LOOM_SECRET_MOUNT}`,
+    '-e',
+    `LOOM_MODEL_NAME=${containerName}`,
+  )
+  if (loomPreset) argv.push('-e', `LOOM_PRESET=${loomPreset}`)
+  argv.push(image, ...splitExtraArgs(extraArgs))
   return argv
 }
 

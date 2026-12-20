@@ -1,4 +1,4 @@
-import { LABEL, LABEL_VERSION, ROLE } from '../../../shared/constants.js'
+import { ENGINE, LABEL, LABEL_VERSION, ROLE } from '../../../shared/constants.js'
 
 /**
  * Ownership is recorded on the container itself rather than in our state file.
@@ -76,6 +76,28 @@ export function buildMediaLabels(spec) {
   }
 }
 
+/**
+ * Labels for a Loom server: a `server` like any llama-server, with the engine
+ * said so. What has no meaning for Loom (context, GPU layers, threads,
+ * speculative decoding, projector, RPC peers) is left off rather than written
+ * empty, as for an RPC worker. The model path is the package directory.
+ */
+export function buildLoomLabels(spec) {
+  return {
+    [LABEL.managed]: 'true',
+    [LABEL.version]: LABEL_VERSION,
+    [LABEL.role]: ROLE.server,
+    [LABEL.engine]: ENGINE.loom,
+    [LABEL.profile]: spec.profileId ?? '',
+    [LABEL.model]: spec.modelPath,
+    [LABEL.image]: spec.image,
+    [LABEL.port]: String(spec.hostPort),
+    [LABEL.loomPreset]: spec.loomPreset ?? '',
+    [LABEL.extraArgs]: spec.extraArgs ?? '',
+    [LABEL.created]: new Date().toISOString(),
+  }
+}
+
 const KNOWN_ROLES = new Set([ROLE.rpc, ROLE.media])
 
 /** Recover a server spec from a container's labels. */
@@ -93,6 +115,10 @@ export function parseLabels(labels = {}) {
     // Containers created before the role label existed are llama-servers.
     // Defaulting rather than reporting null keeps them in the servers list.
     role: KNOWN_ROLES.has(declaredRole) ? declaredRole : ROLE.server,
+    // Only a server has an engine. Without the label it is a llama-server,
+    // which is what every container predating Loom is.
+    engine: KNOWN_ROLES.has(declaredRole) ? null : labels[LABEL.engine] === ENGINE.loom ? ENGINE.loom : ENGINE.llama,
+    loomPreset: labels[LABEL.loomPreset] || null,
     profileId: labels[LABEL.profile] || null,
     modelPath: labels[LABEL.model] || null,
     image: labels[LABEL.image] || null,

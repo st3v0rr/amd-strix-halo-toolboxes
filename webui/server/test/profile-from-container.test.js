@@ -60,6 +60,9 @@ test('every setting a container carries reaches the profile', () => {
     apiKey: 'abcdefgh',
     extraArgs: '-fa on --load-mode none',
     rpcPeers: ['192.168.100.11:50052'],
+    // No engine label: a llama-server, as every container predating Loom.
+    engine: 'llama',
+    loomPreset: '',
     autostart: false,
   })
 })

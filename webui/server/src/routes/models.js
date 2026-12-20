@@ -5,6 +5,7 @@ import express from 'express'
 import { z } from 'zod'
 
 import { badRequest, conflict, notFound } from '../lib/errors.js'
+import { scanLoomPackages } from '../loom/packages.js'
 import { q, validate } from '../lib/validate.js'
 import { startDownload } from '../models/download.js'
 import { estimateVram } from '../models/estimator.js'
@@ -49,6 +50,18 @@ export function modelRoutes(ctx) {
     try {
       const [scan, disk] = await Promise.all([scanModels(modelsDir()), diskUsage(modelsDir())])
       res.json({ modelsDir: modelsDir(), ...scan, disk })
+    } catch (err) {
+      next(err)
+    }
+  })
+
+  /**
+   * The Loom packages in the model tree: what a Loom server can start from.
+   * Read fresh each time — a package appears when loom-fetch finishes.
+   */
+  router.get('/loom', (req, res, next) => {
+    try {
+      res.json({ modelsDir: modelsDir(), packages: scanLoomPackages(modelsDir()) })
     } catch (err) {
       next(err)
     }

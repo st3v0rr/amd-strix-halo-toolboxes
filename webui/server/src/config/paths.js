@@ -52,6 +52,8 @@ export const profilesFile = path.join(configDir, 'profiles.json')
 /** The media API's settings; its secrets sit beside it in their own 0700 directory. */
 export const mediaConfigFile = path.join(configDir, 'media-api.json')
 export const mediaSecretsDir = path.join(configDir, 'media-api')
+/** One 0600 key file per Loom server, mounted read-only into its container. */
+export const loomKeysDir = path.join(configDir, 'loom-keys')
 export const stateFile = path.join(stateDir, 'state.json')
 export const logFile = path.join(stateDir, 'app.log')
 
@@ -82,6 +84,7 @@ export const vramEstimator = path.join(
  */
 export const dockerfileDir = path.join(repoRoot, 'toolboxes_llama_server')
 export const mediaDockerfileDir = path.join(repoRoot, 'toolboxes_media_api')
+export const loomDockerfileDir = path.join(repoRoot, 'toolboxes_loom')
 
 /**
  * Root of the sysfs tree to read GPU metrics from (swappable for dev fixtures).

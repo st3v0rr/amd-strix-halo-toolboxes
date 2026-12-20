@@ -35,6 +35,28 @@ export const MEDIA_SECRET_MOUNTS = /** @type {const} */ ({
 })
 
 /**
+ * Loom (toolboxes_loom/): AMD's Loom serving stack, a second text engine next
+ * to llama-server. Same role (`server`), same port inside the container, same
+ * OpenAI-style API; a container says which engine it runs in its label.
+ *
+ * The key travels as a file, like the media API's: the webui writes it 0600
+ * into its own config directory and mounts it read-only here, where the image
+ * reads it through API_KEY_FILE. So unlike a llama-server's, a Loom server's
+ * key is in neither its command line nor its environment.
+ */
+export const LOOM_TAGS = /** @type {const} */ (['loom'])
+export const LOOM_SECRET_MOUNT = '/run/secrets/api-key'
+
+/**
+ * The engine a `server`-role container runs. Containers created before the
+ * label existed carry none and are llama-servers.
+ */
+export const ENGINE = /** @type {const} */ ({
+  llama: 'llama',
+  loom: 'loom',
+})
+
+/**
  * Labels stamped onto every container we create. Ownership lives in the
  * container rather than in our own state file, so a wiped state.json or a
  * reboot never orphans a running server.
@@ -56,6 +78,8 @@ export const LABEL = {
   specDraftModel: 'shx.spec-draft-model',
   specDraftNMax: 'shx.spec-draft-n-max',
   rpcPeers: 'shx.rpc-peers',
+  engine: 'shx.engine',
+  loomPreset: 'shx.loom-preset',
   bindAddress: 'shx.bind-address',
   mediaModelsDir: 'shx.media-models-dir',
   mediaModelsReadOnly: 'shx.media-models-ro',

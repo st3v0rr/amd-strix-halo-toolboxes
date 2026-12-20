@@ -2,6 +2,7 @@ import express from 'express'
 import { z } from 'zod'
 
 import {
+  ENGINE,
   NAME_RE,
   PORT_MAX,
   PORT_MIN,
@@ -15,6 +16,7 @@ import { lastEventId, openSse } from '../lib/sse.js'
 import { q, validate } from '../lib/validate.js'
 import { resolveMediaConfig, saveMediaConfig } from '../media/config.js'
 import { invalidateMediaInventory } from '../media/models.js'
+import { readLoomKey } from '../loom/packages.js'
 import { clearRpcCache, rpcCacheInfo } from '../podman/cache.js'
 import { logSnapshot } from '../podman/client.js'
 import { attachLogClient } from '../podman/logstream.js'
@@ -27,6 +29,7 @@ import {
   listServers,
   profileFromContainer,
   restartServer,
+  specFromProfile,
   serverHealth,
   startServer,
   stopServer,
@@ -55,6 +58,24 @@ const specSchema = z.object({
 })
 
 /**
+ * A Loom server: a model package instead of a GGUF, a preset instead of
+ * context, layers and threads. Its own schema, ahead of specSchema in the
+ * union, so the engine literal decides which shape is meant.
+ */
+const loomSpecSchema = z.object({
+  role: z.literal(ROLE.server).optional(),
+  engine: z.literal(ENGINE.loom),
+  name: z.string().regex(NAME_RE),
+  image: z.string().min(1),
+  modelPath: z.string().min(1).max(1000),
+  port: z.number().int().min(PORT_MIN).max(PORT_MAX),
+  apiKey: z.string().max(512).optional(),
+  loomPreset: z.string().max(100).optional(),
+  extraArgs: z.string().max(1024).optional(),
+  profileId: z.string().optional(),
+})
+
+/**
  * An RPC worker has no model, no context and no API key — it only lends its
  * GPU. Giving it its own schema means a request that mixes the two shapes is
  * rejected rather than silently half-applied.
@@ -70,7 +91,8 @@ const rpcSpecSchema = z.object({
 const createBody = z.union([
   rpcSpecSchema.extend({ replace: z.boolean().optional() }),
   z.object({ profileId: z.string().min(1), replace: z.boolean().optional() }),
-  specSchema.extend({ replace: z.boolean().optional() }),
+  loomSpecSchema.extend({ replace: z.boolean().optional() }),
+  specSchema.extend({ engine: z.literal(ENGINE.llama).optional(), replace: z.boolean().optional() }),
 ])
 
 /**
@@ -120,7 +142,10 @@ export function serverRoutes(ctx) {
         if (server.role === ROLE.media) {
           throw badRequest('Die Media API wird über „Media API starten“ angelegt, nicht über Profile.')
         }
-        res.json({ profile: profileFromContainer(server) })
+        const profile = profileFromContainer(server)
+        // A Loom server's key is a file of its own, not part of its command.
+        if (server.engine === ENGINE.loom) profile.apiKey = readLoomKey(server.name)
+        res.json({ profile })
       } catch (err) {
         next(err)
       }
@@ -167,19 +192,7 @@ export function serverRoutes(ctx) {
       if (rest.profileId && !rest.name) {
         const profile = ctx.profiles.data.profiles.find((p) => p.id === rest.profileId)
         if (!profile) throw notFound(`Profil ${rest.profileId} ist unbekannt.`)
-        spec = {
-          name: profile.name,
-          image: profile.image,
-          modelPath: profile.modelPath,
-          port: profile.port,
-          ctxSize: profile.ctxSize,
-          gpuLayers: profile.gpuLayers,
-          threads: profile.threads,
-          apiKey: profile.apiKey,
-          extraArgs: profile.extraArgs,
-          rpcPeers: profile.rpcPeers,
-          profileId: profile.id,
-        }
+        spec = specFromProfile(profile)
       }
 
       const logs = []

@@ -4,6 +4,7 @@ import {
   IMAGE_REPO,
   MEDIA_PORT,
   MEDIA_TAGS,
+  ENGINE,
   NAME_RE,
   PORT_MAX,
   PORT_MIN,
@@ -111,6 +112,10 @@ export const profileSchema = z.object({
    */
   rpcPeers: z.array(z.string().min(1).max(300)).max(32).default([]),
   autostart: z.boolean().default(false),
+  /** llama-server, or Loom serving the package at modelPath. */
+  engine: z.enum([ENGINE.llama, ENGINE.loom]).default(ENGINE.llama),
+  /** Loom only: the package's preset; '' means the card's own. */
+  loomPreset: z.string().max(100).default(''),
   createdAt: z.string(),
   updatedAt: z.string(),
 })

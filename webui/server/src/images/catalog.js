@@ -1,17 +1,20 @@
 import fs from 'node:fs'
 
 import { IMAGE_REPO } from '../../../shared/constants.js'
-import { dockerfileDir, mediaDockerfileDir } from '../config/paths.js'
+import { dockerfileDir, loomDockerfileDir, mediaDockerfileDir } from '../config/paths.js'
 import { log } from '../lib/log.js'
 
 /**
  * Where the tags come from. Each directory holds `Dockerfile.<tag>` files, and
  * `kind` is what the images page uses to tell a llama-server backend from the
- * media API — unrelated software that merely shares a DockerHub repo.
+ * media API — unrelated software that merely shares a DockerHub repo — and
+ * what decides a server's engine: a `loom` image runs Loom, a `llama` image
+ * llama-server.
  */
 const SOURCES = [
   { dir: dockerfileDir, kind: 'llama' },
   { dir: mediaDockerfileDir, kind: 'media' },
+  { dir: loomDockerfileDir, kind: 'loom' },
 ]
 
 /** Hard fallback if the repo layout is ever unreadable (e.g. tarball install). */
@@ -21,6 +24,7 @@ const FALLBACK_TAGS = [
   { tag: 'rocm-10.2', kind: 'llama' },
   { tag: 'rocm-10.0-strix-llama', kind: 'llama' },
   { tag: 'media-api', kind: 'media' },
+  { tag: 'loom', kind: 'loom' },
 ]
 
 /** What each image does, in one style: stack and base, then its job. */
@@ -32,6 +36,7 @@ const DESCRIPTIONS = {
     'strix-llama.cpp mit eigener ROCm-Runtime für gfx1151 (Fedora 44). LLM-Inferenz per OpenAI-kompatibler API, experimentell.',
   'media-api':
     'Media API mit diffusers und ROCm-Torch für gfx1151 (Fedora 44). Bild- und Videogenerierung per API.',
+  loom: 'AMDs Loom (hrx-loom) mit modellspezifischen GPU-Programmen, hinter einem Caddy mit API-Key (Fedora 44). LLM-Inferenz per OpenAI-kompatibler API aus Loom-Paketen.',
 }
 
 /**
@@ -69,6 +74,14 @@ export function catalog() {
     ref: `${IMAGE_REPO}:${tag}`,
     description: DESCRIPTIONS[tag] ?? null,
   }))
+}
+
+/**
+ * The kind of a known image reference, or null for one outside the catalog
+ * (a custom image, allowed only with the setting).
+ */
+export function kindOfRef(ref) {
+  return catalog().find((entry) => entry.ref === ref)?.kind ?? null
 }
 
 /** Whether a reference points at a tag we know about. */
