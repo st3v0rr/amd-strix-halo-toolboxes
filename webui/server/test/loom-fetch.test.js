@@ -98,6 +98,7 @@ test('the fetch container gets the tree writable, its origins and scratch below 
     '/state/t.token:/run/secrets/hf-token:ro,z',
     'HF_TOKEN_PATH=/run/secrets/hf-token',
     'HF_HOME=/workspace/models/.loom-fetch/j/hf',
+    'HOME=/workspace/models/.loom-fetch/j',
     `huggingface:${PKG}:chat`,
     '--output=/workspace/models/loom/Qwen4',
     '--origin=checkpoint=/workspace/models/Qwen4-35B-A3B-GGUF',
@@ -108,6 +109,7 @@ test('the fetch container gets the tree writable, its origins and scratch below 
   assert.ok(!argv.some((a) => /--device|seccomp/.test(a)), 'no GPU for a download')
   const planArgv = buildLoomPlanArgv({ image: 'img', repo: PKG })
   assert.ok(planArgv.includes('--dry-run') && !planArgv.includes('-v'), 'the plan mounts nothing')
+  assert.ok(planArgv.includes('HF_HOME=/tmp/hf') && planArgv.includes('HOME=/tmp'), 'a writable home without capabilities')
 })
 
 function tree() {

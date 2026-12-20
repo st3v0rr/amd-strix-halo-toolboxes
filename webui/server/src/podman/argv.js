@@ -621,7 +621,9 @@ const LOOM_TOKEN_MOUNT = '/run/secrets/hf-token'
  * @param {{image: string, repo: string, preset?: string, tokenFile?: string|null}} spec
  */
 export function buildLoomPlanArgv({ image, repo, preset = '', tokenFile = null }) {
-  const argv = ['run', '--rm', ...ONE_SHOT_HARDENING]
+  // /root is 0550 in the Fedora image and --cap-drop=all leaves root no way
+  // around that, so the Hugging Face cache needs a writable home.
+  const argv = ['run', '--rm', ...ONE_SHOT_HARDENING, '-e', 'HOME=/tmp', '-e', 'HF_HOME=/tmp/hf']
   if (tokenFile) argv.push('-v', `${tokenFile}:${LOOM_TOKEN_MOUNT}:ro,z`, '-e', `HF_TOKEN_PATH=${LOOM_TOKEN_MOUNT}`)
   argv.push('--entrypoint', 'loom-fetch', image, `huggingface:${repo}${preset ? `:${preset}` : ''}`)
   argv.push('--output=/tmp/plan', '--dry-run', '--no-input', '--json')
@@ -664,7 +666,15 @@ export function buildLoomFetchArgv(spec) {
     `${modelsDir}:${CONTAINER_MODELS_DIR}:z`,
   ]
   if (tokenFile) argv.push('-v', `${tokenFile}:${LOOM_TOKEN_MOUNT}:ro,z`, '-e', `HF_TOKEN_PATH=${LOOM_TOKEN_MOUNT}`)
-  argv.push('-e', `HF_HOME=${CONTAINER_MODELS_DIR}/${scratch}/hf`, '--entrypoint', 'loom-fetch', image)
+  argv.push(
+    '-e',
+    `HOME=${CONTAINER_MODELS_DIR}/${scratch}`,
+    '-e',
+    `HF_HOME=${CONTAINER_MODELS_DIR}/${scratch}/hf`,
+    '--entrypoint',
+    'loom-fetch',
+    image,
+  )
   argv.push(`huggingface:${repo}${preset ? `:${preset}` : ''}`, `--output=${CONTAINER_MODELS_DIR}/${output}`)
   for (const [origin, dir] of Object.entries(origins)) argv.push(`--origin=${origin}=${CONTAINER_MODELS_DIR}/${dir}`)
   argv.push('--no-input', '--json')
