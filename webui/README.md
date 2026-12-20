@@ -192,6 +192,39 @@ schnellsten gemessen.
 Die n-Gram-Strategien von llama.cpp brauchen kein zweites Modell, stehen hier
 aber nicht zur Wahl — dafür bleibt `--extra-args` offen.
 
+### Loom statt llama.cpp
+
+Im Start-Dialog und im Profil schaltet **Engine** zwischen llama.cpp und
+[Loom](../toolboxes_loom/README.md) um, AMDs Inferenz-Stack mit Programmen, die
+für genau ein Modell erzeugt sind. Für Qwen4-35B-A3B war Loom auf einem Strix
+Halo beim Dekodieren rund 35 % schneller als das beste llama.cpp-Setup mit
+derselben GGUF, bei der Prompt-Verarbeitung etwa dreimal und mit mehreren
+Anfragen 1,6- bis 2-mal so schnell. Für andere Modelle lohnt es sich nicht
+unbedingt; die Pakete nennen ihre Messwerte.
+
+Ein Loom-Server ist ein Server wie jeder andere — Name, Port, API-Key, Profil,
+Autostart —, startet aber aus einem **Loom-Paket** statt aus einer GGUF-Datei:
+einem Verzeichnis mit `model.json`, den Programmen und `parameter/*.gguf`, das
+`loom-fetch` ins Modellverzeichnis installiert (meist unter `loom/`). Der
+Dialog listet die Pakete, die dort liegen; hat eines mehrere Presets, wählst du
+eines. Kontext, GPU-Layer, Threads, Projektor und Speculative Decoding gibt es
+für Loom nicht, das legt das Paket fest.
+
+Zwei Unterschiede zu llama-server:
+
+- **Der Modellname zählt.** Loom beantwortet nur Anfragen, deren `model` der
+  Containername ist; llama-server ignoriert das Feld. `GET /v1/models` nennt ihn.
+- **Der API-Key ist eine Datei** (`~/.config/strix-halo-webui/loom-keys/<name>.key`,
+  0600), schreibgeschützt in den Container gemountet — er steht weder im Aufruf
+  noch in der Umgebung. Die Detailseite zeigt ihn auf **Anzeigen**. Fehlt die
+  Datei, verweigert der Server den Start, statt in eine Neustart-Schleife zu
+  laufen; beim Entfernen des Containers wird sie mitgelöscht.
+
+Loom selbst kennt keine Authentifizierung; im Image steht ein Caddy davor, der
+den Schlüssel prüft und nur Chat, Completions und die Modellliste durchlässt.
+Bis das Modell geladen ist (etwa 10–20 Sekunden), ist der Port zu; die
+Detailseite zeigt dann **lädt**.
+
 ## Media API
 
 Die [Media API](../toolboxes_media_api/README.md) — Qwen-Image-2512,
@@ -629,6 +662,7 @@ SHX_PASSWORD=… webui/scripts/smoke.sh http://box:8420
 |---|---|
 | `~/.config/strix-halo-webui/config.json` | Zugangsdaten, JWT-Secret, HF-Token, Einstellungen (0600) |
 | `~/.config/strix-halo-webui/profiles.json` | Server-Profile inkl. API-Keys (0600) |
+| `~/.config/strix-halo-webui/loom-keys/` | API-Schlüssel der Loom-Server als Dateien (0700/0600) |
 | `~/.config/strix-halo-webui/media-api.json` | Einstellungen der Media API (0600, ohne Geheimnisse) |
 | `~/.config/strix-halo-webui/media-api/` | API-Schlüssel und Sitzungsgeheimnis der Media API als Dateien (0700/0600) |
 | `~/media-api-data` (konfigurierbar) | Ergebnisse, Uploads und Aufträge der Media API |
@@ -689,6 +723,11 @@ npm run test:parity
 
 Dabei läuft das **echte** Skript gegen ein Fake-podman, das nur seine Argumente
 ausgibt, und das Ergebnis wird mit dem unseres Builders verglichen.
+
+Für Loom-Server gilt dasselbe Muster ohne Skript: `server/test/loom-parity.test.js`
+liest den Aufruf in `toolboxes_loom/README.md` und verlangt jedes Flag daraus,
+ohne andere Zugaben als die Labels, und prüft, dass jede gesetzte Variable eine
+ist, die das Entrypoint des Images liest.
 
 Für die Media API gibt es kein Skript; ihre Referenzen sind der gehärtete Aufruf
 in `toolboxes_media_api/README.md` — `server/test/media-parity.test.js` liest

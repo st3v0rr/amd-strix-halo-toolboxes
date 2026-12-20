@@ -100,6 +100,8 @@ export function Servers() {
                         <span className="badge badge-info">RPC</span>
                       ) : server.role === 'media' ? (
                         <span className="badge badge-info">Media API</span>
+                      ) : server.engine === 'loom' ? (
+                        <span className="badge badge-info">Loom</span>
                       ) : null}
                     </div>
                     <span className="small faint">{server.status}</span>

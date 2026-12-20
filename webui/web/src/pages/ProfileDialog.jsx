@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 
 import { post, put } from '../api/client.js'
+import { EngineSwitch, LoomPackagePicker } from '../components/LoomPackage.jsx'
 import { Modal } from '../components/Modal.jsx'
 import { ModelPicker } from '../components/ModelPicker.jsx'
 import { ContextPicker } from '../components/VramEstimate.jsx'
@@ -27,6 +28,8 @@ export const EMPTY_PROFILE = {
   apiKey: '',
   extraArgs: '',
   autostart: false,
+  engine: 'llama',
+  loomPreset: '',
 }
 
 /**
@@ -44,6 +47,24 @@ export function ProfileDialog({ profile, onClose, onSaved }) {
   const [form, setForm] = useState({ ...EMPTY_PROFILE, ...profile })
   const [showKey, setShowKey] = useState(false)
   const isNew = !profile.id
+  const isLoom = form.engine === 'loom'
+  // The image and the model follow the engine: a GGUF is no Loom package.
+  const switchEngine = (engine) =>
+    setForm((f) =>
+      f.engine === engine
+        ? f
+        : {
+            ...f,
+            engine,
+            image: engine === 'loom' ? `${IMAGE_REPO}:loom` : EMPTY_PROFILE.image,
+            modelPath: '',
+            loomPreset: '',
+            mmprojPath: '',
+            specType: '',
+            specDraftModel: '',
+            specDraftNMax: null,
+          },
+    )
 
   const save = useMutation({
     mutationFn: (body) => (isNew ? post('/profiles', body) : put(`/profiles/${profile.id}`, body)),
@@ -93,30 +114,47 @@ export function ProfileDialog({ profile, onClose, onSaved }) {
       }
     >
       <form id="profile-form" className="stack" onSubmit={submit}>
-        <div className="field">
-          <label>Modell</label>
-          <ModelPicker value={form.modelPath} onChange={(modelPath) => setForm((f) => ({ ...f, modelPath }))} />
-          {form.modelPath ? <p className="small mono faint">{form.modelPath}</p> : null}
-        </div>
+        <EngineSwitch value={form.engine} onChange={switchEngine} />
 
-        <ProjectorPicker
-          modelPath={form.modelPath}
-          value={form.mmprojPath}
-          onChange={(mmprojPath) => setForm((f) => ({ ...f, mmprojPath }))}
-        />
+        {isLoom ? (
+          <div className="field">
+            <label>Loom-Paket</label>
+            <LoomPackagePicker
+              value={form.modelPath}
+              preset={form.loomPreset}
+              onChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
+            />
+          </div>
+        ) : (
+          <>
+            <div className="field">
+              <label>Modell</label>
+              <ModelPicker value={form.modelPath} onChange={(modelPath) => setForm((f) => ({ ...f, modelPath }))} />
+              {form.modelPath ? <p className="small mono faint">{form.modelPath}</p> : null}
+            </div>
 
-        <SpeculativePicker
-          specType={form.specType}
-          specDraftModel={form.specDraftModel}
-          specDraftNMax={form.specDraftNMax}
-          onChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
-        />
+            <ProjectorPicker
+              modelPath={form.modelPath}
+              value={form.mmprojPath}
+              onChange={(mmprojPath) => setForm((f) => ({ ...f, mmprojPath }))}
+            />
+
+            <SpeculativePicker
+              specType={form.specType}
+              specDraftModel={form.specDraftModel}
+              specDraftNMax={form.specDraftNMax}
+              onChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
+            />
+          </>
+        )}
 
         <div className="form-grid">
           <div className="field">
             <label htmlFor="p-name">Name</label>
             <input id="p-name" type="text" required value={form.name} onChange={set('name')} />
-            <span className="hint">Wird auch als Containername verwendet.</span>
+            <span className="hint">
+              Wird auch als Containername verwendet{isLoom ? ' und ist bei Loom der Modellname, den Anfragen nennen' : ''}.
+            </span>
           </div>
           <div className="field">
             <label htmlFor="p-port">Port</label>
@@ -129,22 +167,24 @@ export function ProfileDialog({ profile, onClose, onSaved }) {
           <input id="p-image" type="text" value={form.image} onChange={set('image')} />
         </div>
 
-        <div className="form-grid">
-          <ContextPicker
-            modelPath={form.modelPath}
-            value={form.ctxSize}
-            gttTotal={null}
-            onChange={(ctxSize) => setForm((f) => ({ ...f, ctxSize }))}
-          />
-          <div className="field">
-            <label htmlFor="p-ngl">GPU Layers</label>
-            <input id="p-ngl" type="number" value={form.gpuLayers} onChange={set('gpuLayers')} />
+        {isLoom ? null : (
+          <div className="form-grid">
+            <ContextPicker
+              modelPath={form.modelPath}
+              value={form.ctxSize}
+              gttTotal={null}
+              onChange={(ctxSize) => setForm((f) => ({ ...f, ctxSize }))}
+            />
+            <div className="field">
+              <label htmlFor="p-ngl">GPU Layers</label>
+              <input id="p-ngl" type="number" value={form.gpuLayers} onChange={set('gpuLayers')} />
+            </div>
+            <div className="field">
+              <label htmlFor="p-threads">Threads</label>
+              <input id="p-threads" type="number" value={form.threads} onChange={set('threads')} />
+            </div>
           </div>
-          <div className="field">
-            <label htmlFor="p-threads">Threads</label>
-            <input id="p-threads" type="number" value={form.threads} onChange={set('threads')} />
-          </div>
-        </div>
+        )}
 
         <div className="field">
           <label htmlFor="p-key">API-Key</label>
@@ -173,11 +213,11 @@ export function ProfileDialog({ profile, onClose, onSaved }) {
         </div>
 
         <div className="field">
-          <label htmlFor="p-extra">Zusätzliche Argumente</label>
+          <label htmlFor="p-extra">{isLoom ? 'Zusätzliche loom-serve-Argumente' : 'Zusätzliche Argumente'}</label>
           <input
             id="p-extra"
             type="text"
-            placeholder="leer lassen für die automatische Erkennung"
+            placeholder={isLoom ? 'normalerweise leer' : 'leer lassen für die automatische Erkennung'}
             value={form.extraArgs}
             onChange={set('extraArgs')}
           />

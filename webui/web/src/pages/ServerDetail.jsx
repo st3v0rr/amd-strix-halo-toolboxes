@@ -27,6 +27,17 @@ export function ServerDetail() {
 
   const isRpc = server.data?.server?.role === 'rpc'
   const isMedia = server.data?.server?.role === 'media'
+  const isLoom = server.data?.server?.engine === 'loom'
+
+  // A Loom server's key is a file of its own, in neither its command nor its
+  // environment; shown only when asked for, from the same draft "Als Profil
+  // speichern" reads.
+  const [loomKey, setLoomKey] = useState(null)
+  const revealKey = useMutation({
+    mutationFn: () => get(`/servers/${encodeURIComponent(name)}/profile-draft`),
+    onSuccess: (data) => setLoomKey(data.profile.apiKey || ''),
+    onError: (err) => toast.error(err),
+  })
 
   // The media API's key, drift and service view; fingerprints only, never values.
   const media = useQuery({
@@ -192,14 +203,55 @@ export function ServerDetail() {
                   ? 'RPC-Worker (stellt GPU bereit)'
                   : s.role === 'media'
                     ? 'Media API (Bild- und Videogenerierung per API)'
-                    : 'llama-server'}
+                    : isLoom
+                      ? 'Loom-Server'
+                      : 'llama-server'}
               </dd>
               {s.role === 'rpc' || s.role === 'media' ? null : (
                 <>
-                  <dt>Modell</dt>
+                  <dt>{isLoom ? 'Loom-Paket' : 'Modell'}</dt>
                   <dd>{s.modelPath ?? '–'}</dd>
                 </>
               )}
+              {isLoom ? (
+                <>
+                  <dt>Preset</dt>
+                  <dd>{s.loomPreset || 'das des Pakets'}</dd>
+                  <dt>Zusatzargumente</dt>
+                  <dd>{s.extraArgs || '–'}</dd>
+                  <dt>Modellname</dt>
+                  <dd>
+                    <code>{s.name}</code>{' '}
+                    <span className="small faint">— Anfragen müssen ihn als „model“ nennen</span>
+                  </dd>
+                  <dt>API-Key</dt>
+                  <dd>
+                    {loomKey !== null ? (
+                      <span className="row">
+                        <code>{loomKey || '(keiner hinterlegt)'}</code>
+                        {loomKey ? (
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => navigator.clipboard?.writeText(loomKey)}
+                          >
+                            Kopieren
+                          </button>
+                        ) : null}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={revealKey.isPending}
+                        onClick={() => revealKey.mutate()}
+                      >
+                        Anzeigen
+                      </button>
+                    )}
+                  </dd>
+                </>
+              ) : null}
               {s.role === 'media' ? (
                 <>
                   <dt>Modelle</dt>
@@ -260,7 +312,7 @@ export function ServerDetail() {
                 {s.hostPort ?? '–'} →{' '}
                 {s.role === 'rpc' ? 50052 : s.role === 'media' ? 8000 : 11434}
               </dd>
-              {s.role === 'rpc' || s.role === 'media' ? null : (
+              {s.role === 'rpc' || s.role === 'media' || isLoom ? null : (
                 <>
                   <dt>Context Size</dt>
                   <dd>{s.ctxSize ?? '–'}</dd>
@@ -321,7 +373,7 @@ export function ServerDetail() {
                 ) : null}
                 {health.data ? (
                   <span className={`badge ${health.data.reachable ? 'badge-ok' : 'badge-warn'}`}>
-                    {health.data.reachable ? 'antwortet' : 'keine Antwort'}
+                    {health.data.reachable ? 'antwortet' : health.data.loading ? 'lädt' : 'keine Antwort'}
                   </span>
                 ) : null}
               </div>
