@@ -1,0 +1,79 @@
+name: Build & Publish Loom
+
+# Separate from build_and_publish.yml for the same reason as the media API's
+# workflow: that one's matrix reads toolboxes_llama_server/, and Loom is not a
+# llama-server backend.
+#
+# Started by hand, or by a push to main that changes what goes into the image.
+# hrx-loom is pinned in requirements.txt, so there is no upstream poller that
+# rebuilds on its own: poll-hrx-loom.yaml only opens an issue when PyPI has a
+# newer release, since the Loom packages on Hugging Face are generated for one
+# SDK version.
+#
+# The runner has no GPU, so the checks here stop short of serving a model:
+# the pinned tools run, the Caddyfile validates, and the entrypoint fails
+# closed without a key. Serving is checked on the Strix Halo box.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'toolboxes_loom/**'
+  workflow_dispatch:
+
+concurrency:
+  group: loom-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  DOCKERHUB_REPO: docker.io/st3v0rr/amd-strix-halo-toolboxes
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Set build timestamp
+        run: echo "BUILD_TS=$(date +%Y%m%dT%H%M%S)" >> "$GITHUB_ENV"
+
+      - name: Build loom
+        working-directory: toolboxes_loom
+        run: docker build --no-cache -t loom-local -f Dockerfile.loom .
+
+      - name: Check the image without a GPU
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint loom-serve loom-local --version
+          docker run --rm --entrypoint caddy loom-local version
+          docker run --rm --entrypoint caddy \
+            -e PORT=11434 -e LOOM_INTERNAL_PORT=8081 -e LOOM_API_KEY=ci \
+            loom-local validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          # No key: the entrypoint must refuse with exit 2 before touching anything.
+          set +e
+          docker run --rm loom-local; code=$?
+          set -e
+          [[ "$code" == "2" ]] || { echo "expected exit 2 without an API key, got $code"; exit 1; }
+
+      - name: Push loom
+        shell: bash
+        run: |
+          set -euo pipefail
+          IMM="${DOCKERHUB_REPO}:loom_${BUILD_TS}"
+          CHN="${DOCKERHUB_REPO}:loom"
+          echo "→ Tag & push immutable → ${IMM}"
+          docker tag loom-local "${IMM}"
+          docker push "${IMM}"
+          echo "→ Tag & push channel → ${CHN}"
+          docker tag "${IMM}" "${CHN}"
+          docker push "${CHN}"

@@ -1,0 +1,55 @@
+# The only way into the container. loom-serve has no authentication and its
+# HTTP API can register models and upload programs, so it listens on
+# 127.0.0.1:{$LOOM_INTERNAL_PORT} and nothing reaches it but what this file
+# lets through:
+#
+#   GET  /health                public, like llama-server's; Caddy only starts
+#                               once the model is ready, so 200 means ready
+#   POST /v1/chat/completions   with the API key
+#   POST /v1/completions        with the API key
+#   GET  /v1/models             with the API key
+#
+# Everything else gets 404, unauthenticated requests 401. The key is compared
+# at request time from the environment, so its characters never go through the
+# Caddyfile parser.
+{
+	admin off
+	auto_https off
+	persist_config off
+	servers {
+		protocols h1 h2c
+	}
+}
+
+:{$PORT} {
+	log {
+		output discard
+	}
+
+	route {
+		@health {
+			method GET HEAD
+			path /health
+		}
+		header @health Content-Type application/json
+		respond @health `{"status":"ok"}` 200
+
+		@unauthorized not expression `{http.request.header.Authorization} == "Bearer " + {env.LOOM_API_KEY}`
+		header @unauthorized Content-Type application/json
+		header @unauthorized WWW-Authenticate Bearer
+		respond @unauthorized `{"error":{"code":401,"message":"Invalid API Key","type":"authentication_error"}}` 401
+
+		@api expression `({method} == "POST" && ({path} == "/v1/chat/completions" || {path} == "/v1/completions")) || ({method} == "GET" && {path} == "/v1/models")`
+		request_body @api {
+			max_size 64MB
+		}
+		reverse_proxy @api 127.0.0.1:{$LOOM_INTERNAL_PORT} {
+			header_up -Authorization
+			# Stream server-sent events as they come.
+			flush_interval -1
+		}
+
+		header Content-Type application/json
+		respond `{"error":{"code":404,"message":"Not found","type":"not_found_error"}}` 404
+	}
+}

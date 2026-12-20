@@ -96,6 +96,7 @@ Hub keep working, they just stop receiving new llama.cpp builds.
 | Published images | [`docker.io/st3v0rr/amd-strix-halo-toolboxes`](https://hub.docker.com/r/st3v0rr/amd-strix-halo-toolboxes/tags) — this fork's own builds. CI polls llama.cpp once a day and rebuilds `vulkan-radv`, `rocm-10.0` and `rocm-10.2` on a new commit; a push to `main` that changes `toolboxes_llama_server/` builds the images it touches (a shared file, all of them). Each build pushes both a moving tag (`vulkan-radv`) and an immutable one (`vulkan-radv_20260815T101500`). |
 | `run-llama-server.sh` | Starts one such container with podman: devices, groups, port mapping, model mount and restart policy in a single command. Documented in [RUN_LLAMA_SERVER.md](RUN_LLAMA_SERVER.md). |
 | `toolboxes_media_api/` | Image and video generation and speech-to-text as an authenticated API: Qwen-Image-2512 (text → image), Qwen-Image-Edit-2511 (edit), Qwen-Image-2.1 (text → image and edit, with transparency) and MiniMax-H3 (text/image/start-end/reference → video with audio) on diffusers, Whisper large-v3-turbo and Qwen3-ASR (audio → transcript with timestamps and optionally speakers via Nemotron-3-Diarization, JSON/SRT/VTT/text) on transformers, with a browser playground, a single-GPU job queue and lazy model loading. Its model tree is `~/media-api-models` by default, beside `~/media-api-data` for outputs and job state. Port **8000**, fails closed without `MEDIA_API_KEY`. Published as `:media-api`; see [its README](toolboxes_media_api/README.md). |
+| `toolboxes_loom/` | AMD's [Loom](https://github.com/ROCm/hrx-system) serving stack as a server container: a Loom package (model-specific GPU programs plus a GGUF) behind an OpenAI-style API with an API key, on port **11434** like `llama-server`. `loom-serve` has no authentication, so it listens only inside the container and a pinned Caddy checks the key and passes on nothing but chat, completions and the model list. For Qwen4-35B-A3B it measured about 35 % faster decoding, roughly three times faster prompt processing and 1.6 to 2 times the throughput with several requests compared with the best `llama.cpp` setup with the same GGUF. Fails closed without a key. Published as `:loom`; see [its README](toolboxes_loom/README.md). Not yet driven by the web interface. |
 | `webui/` | A browser interface for the whole box: an Express backend and a React frontend, installed as a systemd service. Runs llama-server, RPC workers and the media API — all three started from its Servers page on the box's own Podman, the media API through a small dialog, with its key and session secret as read-only files it never displays — and manages the model trees, including a **MediaAPI-Modelle** page for the curated Qwen-Image, MiniMax-H3 and speech-to-text profiles, fetched only on request and removable again (files another downloaded profile shares stay). The same app is an MCP server at `/mcp`, so Claude Desktop, Claude Code or Hermes Agent can run the box too. See [webui/README.md](webui/README.md). |
 
 ### Which images do I want?
@@ -246,6 +247,7 @@ both probe the image's `--help` output and pick the right pair, adding
 | :--- | :--- | :--- |
 | `toolboxes_llama_server/` | fork | Dockerfiles for the `llama-server` images |
 | `toolboxes_media_api/` | fork | the media API image: Python/FastAPI service, playground, tests, `build.sh` |
+| `toolboxes_loom/` | fork | the Loom image: Dockerfile, Caddy auth proxy, entrypoint |
 | `webui/` | fork | the management interface (Express + React, systemd service) |
 | `run-llama-server.sh` | fork | starts one server from the command line, and is the reference `npm run test:parity` checks the web interface against |
 | `.github/workflows/` | fork-adjusted | polls llama.cpp and the strix-llama sources, builds and prunes this fork's images |
@@ -278,6 +280,7 @@ sync left three genuine conflicts instead of twenty-two.
 * [RUN_LLAMA_SERVER.md](RUN_LLAMA_SERVER.md) — the `llama-server` images in detail
 * [webui/README.md](webui/README.md) — installation, operation, security, development
 * [toolboxes_media_api/README.md](toolboxes_media_api/README.md) — the media API: routes, profiles and loader compatibility, security model
+* [toolboxes_loom/README.md](toolboxes_loom/README.md) — the Loom image: security model, running it, packages, updating hrx-loom
 * Upstream, for the host side: [vram-estimator](https://github.com/kyuz0/amd-strix-halo-toolboxes/blob/main/docs/vram-estimator.md),
   [building](https://github.com/kyuz0/amd-strix-halo-toolboxes/blob/main/docs/building.md),
   [docker-compose](https://github.com/kyuz0/amd-strix-halo-toolboxes/blob/main/docs/docker-compose-how-to.md),

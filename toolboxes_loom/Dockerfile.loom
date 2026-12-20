@@ -1,0 +1,60 @@
+# Loom: AMD's Loom serving stack (hrx-loom) behind an authenticated proxy.
+#
+# loom-serve has no authentication of its own, and its HTTP API can register
+# models and upload programs. So it listens on 127.0.0.1 inside the container
+# only. Caddy publishes the one port, checks the API key, and passes on nothing
+# but the OpenAI-style chat, completion and model-list endpoints. From outside,
+# the container looks like a llama-server: one port, one API key.
+#
+# No ROCm: Loom drives the GPU through the kernel driver (libamdf). It needs
+# /dev/dri and /dev/kfd, nothing else. No model weights either: a Loom package
+# (model.json, programs, parameter/*.gguf) comes from a mount.
+
+FROM registry.fedoraproject.org/fedora:44
+
+RUN dnf -y install --setopt=install_weak_deps=False --nodocs \
+    python3.13 libstdc++ ca-certificates curl tar gzip \
+    && dnf clean all && rm -rf /var/cache/dnf/*
+
+# Caddy from its release, pinned by version and SHA-512 (from the release's
+# checksums file).
+ARG CADDY_VERSION=2.11.9
+ARG CADDY_SHA512=0e85544340290a16ce4bfb76fe7d65e9de1bf3a6e67f5ccfff30b30d27ea4c73e078077b7bf3e58ae60b6b12e44327705287059c775bca5782e8ee85ea7edd75
+RUN curl -fsSL -o /tmp/caddy.tar.gz \
+      "https://github.com/caddyserver/caddy/releases/download/v${CADDY_VERSION}/caddy_${CADDY_VERSION}_linux_amd64.tar.gz" \
+    && echo "${CADDY_SHA512}  /tmp/caddy.tar.gz" | sha512sum -c - \
+    && tar -xzf /tmp/caddy.tar.gz -C /usr/local/bin caddy \
+    && rm /tmp/caddy.tar.gz \
+    && caddy version
+
+# hrx-loom is pinned on purpose: the Loom packages on Hugging Face name the SDK
+# version they were generated for. poll-hrx-loom.yaml reports a newer release;
+# bump it here only after the packages in use still load and still measure up.
+RUN /usr/bin/python3.13 -m venv /opt/loom
+ENV VIRTUAL_ENV=/opt/loom
+ENV PATH=/opt/loom/bin:$PATH
+ENV PIP_NO_CACHE_DIR=1
+COPY requirements.txt /opt/loom/requirements.txt
+RUN python -m pip install --upgrade pip \
+    && python -m pip install -r /opt/loom/requirements.txt \
+    && loom-serve --version
+
+COPY Caddyfile /etc/caddy/Caddyfile
+COPY entrypoint.sh /usr/local/bin/loom-entrypoint
+RUN chmod 0755 /usr/local/bin/loom-entrypoint
+
+# MODEL_PATH: a Loom package directory (or its model.json). PORT: the one
+# published port. The API key comes from API_KEY_FILE or API_KEY; without one
+# the container refuses to start (exit 2).
+ENV MODEL_PATH=/workspace/models/model.json
+ENV PORT=11434
+# Caddy keeps nothing worth persisting with admin and automatic HTTPS off, but
+# it still wants writable data and config directories.
+ENV XDG_DATA_HOME=/tmp/caddy-data
+ENV XDG_CONFIG_HOME=/tmp/caddy-config
+
+WORKDIR /workspace
+EXPOSE 11434
+
+# Arguments after the image name are passed on to loom-serve.
+ENTRYPOINT ["/usr/local/bin/loom-entrypoint"]
