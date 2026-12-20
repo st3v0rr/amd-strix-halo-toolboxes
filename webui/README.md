@@ -249,6 +249,35 @@ Dateien mit. Die GGUFs eines Pakets erscheinen nicht unter Llama.cpp-Modelle,
 und beim Löschen eines Pakets bleiben die Dateien, die es mit dem Baum teilt,
 dort liegen.
 
+### Eigene GGUF als Loom-Paket
+
+Ein Loom-Paket gibt es nur für die GGUF, für die es erzeugt wurde. Eine
+Variante desselben Modells — feinjustiert, abliteriert, uncensored — läuft
+trotzdem mit seinen Programmen, denn die sind zwar für die genauen
+Tensor-Typen der Paket-GGUF gebaut, finden die Tensoren aber über ihre Namen.
+**Eigene GGUF umwandeln** schreibt die Gewichte der eigenen GGUF deshalb im
+Layout eines Pakets für das Basismodell, unter dessen eigenem GGUF-Header.
+
+**Prüfen** liest nur Header — die der Vorlage per Range-Request, einige
+Megabyte statt der ganzen Gewichte — und sagt, wie es geht:
+
+- **Gleiches Layout:** jeder Tensor gleich benannt, gleich geformt, gleich
+  quantisiert (so bei Huihuis abliteriertem Qwen3.8-Flash-Next gegenüber
+  unslothes UD-Q4_K_XL). Die Bytes werden unverändert übernommen, verlustfrei.
+- **Andere Typen:** gleiche Tensoren, andere Quantisierung. `llama-imatrix`
+  berechnet eine Importance-Matrix, `llama-quantize` quantisiert in genau die
+  Typen der Vorlage. Das lohnt nur mit einer genauen Quelle (Q8_0, BF16); eine
+  Q4-Quelle in Q4-Typen umzuquantisieren kostet Qualität, und die Prüfung warnt.
+- **Passt nicht:** andere Tensoren, meist ein anderes Basismodell.
+
+Danach prüft der Job das Ergebnis mit `llama-perplexity` gegen die Quelle
+(KL-Divergenz auf Wikitext): bei gleichem Layout muss sie praktisch null sein,
+neu quantisiert unter 0,5 bleiben, sonst wird verworfen. Dafür muss das Modell
+in den freien Speicher passen — laufende Server vorher stoppen, oder die Prüfung
+abwählen. MTP-Kopf und Projektor kommen aus der Vorlage (aus dem Modellbaum,
+wenn sie dort schon liegen), dann installiert `loom-fetch` das Paket unter
+`loom/<Name>`, ohne die Prüfsummen der Karte zu verlangen.
+
 Loom selbst kennt keine Authentifizierung; im Image steht ein Caddy davor, der
 den Schlüssel prüft und nur Chat, Completions und die Modellliste durchlässt.
 Bis das Modell geladen ist (etwa 10–20 Sekunden), ist der Port zu; die
