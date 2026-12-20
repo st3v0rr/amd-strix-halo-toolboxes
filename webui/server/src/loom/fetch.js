@@ -38,8 +38,6 @@ export const LOOM_PACKAGES_DIR = 'loom'
 /** Scratch directories of running fetches, one per job; dotted so no scan lists it. */
 const SCRATCH_DIR = '.loom-fetch'
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/
-/** Files below this size are left to loom-fetch: programs, configs, the tokenizer. */
-const LARGE = 64 * 1024 * 1024
 
 export function loomImage() {
   return `${IMAGE_REPO}:${LOOM_TAGS[0]}`
@@ -66,7 +64,9 @@ export function defaultPackageName(repo) {
  * repository's usual directory, unless a file there has the same name but a
  * different size (another revision, or another repo of the same name) — then
  * to `<owner>__<name>`, so nothing someone else uses is overwritten. An origin
- * from the package's own repository goes to the scratch directory.
+ * from the package's own repository goes to the scratch directory. Files that
+ * are not origin files (the package's programs, configs, tokenizer) are left
+ * to loom-fetch.
  *
  * @param {object[]} files the plan's file entries
  * @param {string} packageRepo
@@ -78,11 +78,14 @@ export function planOrigins(files, packageRepo, scratch, sizeOf) {
   const groups = new Map()
   for (const file of files) {
     const m = /^@([^/]+)\//.exec(file.origin ?? '')
-    if (!m || file.transport?.kind !== 'hf' || !(file.size >= LARGE)) continue
+    // Every file of an origin, small ones too: loom-fetch looks for all of
+    // them in the directory the origin points to (a split GGUF's first shard
+    // is often only a few megabytes of metadata).
+    if (!m || file.transport?.kind !== 'hf') continue
     const origin = m[1]
     const group = groups.get(origin) ?? { origin, repo: file.transport.repository, revision: file.transport.revision, files: [] }
     if (group.repo !== file.transport.repository) continue // one origin, one repository
-    group.files.push({ path: file.transport.path, size: file.size })
+    group.files.push({ path: file.transport.path, size: file.size ?? 0 })
     groups.set(origin, group)
   }
   return [...groups.values()].map((group) => {
@@ -117,7 +120,7 @@ export function parseFetchLine(line) {
 
 const PHASES = { Metadata: 'liest das Paket', Access: 'prüft den Zugriff', Output: 'bereitet vor', Fetch: 'holt Dateien', Download: 'lädt Programme', Verify: 'prüft Prüfsummen', Install: 'installiert', Copy: 'verlinkt', Complete: 'fertig' }
 
-function sizeOfIn(root) {
+export function sizeOfIn(root) {
   return (rel) => {
     try {
       const stat = fs.statSync(path.join(root, rel))
@@ -129,7 +132,7 @@ function sizeOfIn(root) {
 }
 
 /** A token file for one job, or null without a token. */
-function writeTokenFile(ctx, jobKey) {
+export function writeTokenFile(ctx, jobKey) {
   const token = ctx.config.data.hfToken
   if (!token) return null
   fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 })
@@ -138,7 +141,7 @@ function writeTokenFile(ctx, jobKey) {
   return file
 }
 
-async function plan(image, repo, preset, tokenFile) {
+export async function plan(image, repo, preset, tokenFile) {
   const { code, stdout, stderr } = await run('podman', buildLoomPlanArgv({ image, repo, preset, tokenFile }), {
     timeoutMs: 120_000,
     allowFailure: true,
@@ -156,7 +159,7 @@ async function plan(image, repo, preset, tokenFile) {
 }
 
 /** The unfinished fetch of this package directory, if any. */
-function runningFetch(ctx, output) {
+export function runningFetch(ctx, output) {
   return ctx.jobs.list({ type: 'loom-fetch' }).find((j) => !JOB_FINISHED_STATUS.includes(j.status) && j.meta?.output === output)
 }
 
@@ -230,81 +233,106 @@ export async function startLoomFetch(ctx, { repo, preset = '', name = '' }) {
   )
 }
 
-function gib(bytes) {
+export function gib(bytes) {
   return `${(bytes / 2 ** 30).toFixed(1)} GiB`
 }
 
-async function runFetch(ctx, jobCtx, p) {
+/**
+ * Download what each origin still misses with hf download. Returns false when
+ * the job was cancelled meanwhile.
+ */
+export async function prefetchOrigins(ctx, jobCtx, origins) {
+  const { appendLog, signal } = jobCtx
+  for (const origin of origins) {
+    if (origin.missing.length === 0) {
+      appendLog(`${origin.origin}: alle Dateien liegen schon unter ${origin.dir} — nichts zu laden.`)
+      continue
+    }
+    const totalBytes = origin.missing.reduce((s, f) => s + f.size, 0)
+    appendLog(`${origin.origin}: ${origin.missing.length} Datei(en), ${gib(totalBytes)} aus ${origin.repo} → ${origin.dir}`)
+    const targetDir = safeResolve(ctx.settings.modelsDir, origin.dir)
+    fs.mkdirSync(targetDir, { recursive: true })
+    const result = await runDownload(ctx, jobCtx, {
+      repo: origin.repo,
+      revision: origin.revision,
+      includes: origin.missing.map((f) => f.path),
+      targetDir,
+      totalBytes,
+      selected: origin.missing,
+    })
+    if (result?.cancelled || signal.aborted) return false
+  }
+  return true
+}
+
+/**
+ * Run loom-fetch to install a package from origin directories in the tree.
+ * Returns false when the job was cancelled meanwhile.
+ *
+ * @param {object} ctx
+ * @param {object} jobCtx
+ * @param {{image: string, repo: string, preset: string, output: string, origins: Record<string,string>, scratch: string, jobKey: string, tokenFile: string|null, noVerify?: boolean}} p
+ */
+export async function installWithLoomFetch(ctx, jobCtx, p) {
   const { appendLog, setMessage, setProgress, onCancel, signal } = jobCtx
   const modelsDir = ctx.settings.modelsDir
-  const scratchAbs = safeResolve(modelsDir, p.scratch)
+  setMessage('loom-fetch installiert das Paket …')
+  setProgress({ pct: null, done: null, total: null, rate: null, eta: null })
+  const name = loomFetchContainer(p.jobKey)
+  const argv = buildLoomFetchArgv({ ...p, modelsDir, name })
+  fs.mkdirSync(safeResolve(modelsDir, p.scratch), { recursive: true })
+  appendLog(`loom-fetch ${p.repo}${p.preset ? `:${p.preset}` : ''} → ${p.output}`)
+  let lastPhase = ''
+  let lastError = ''
+  const code = await new Promise((resolve, reject) => {
+    const child = stream('podman', argv, {
+      onStderr: (line) => {
+        if (/^loom-fetch:/.test(line.trim())) lastError = line.trim()
+        const parsed = parseFetchLine(line)
+        if (!parsed) return
+        if (parsed.phase !== lastPhase) appendLog(line.trim())
+        lastPhase = parsed.phase
+        setMessage(`loom-fetch ${PHASES[parsed.phase] ?? parsed.phase}${parsed.files ? ` (${parsed.files} Dateien)` : ''}`)
+        if (parsed.pct !== null) setProgress({ pct: parsed.pct, done: null, total: null, rate: null, eta: null })
+      },
+      onExit: (exitCode) => resolve(exitCode),
+    })
+    child.on('error', reject)
+    onCancel(() => {
+      run('podman', ['kill', name], { allowFailure: true, timeoutMs: 15_000 }).catch(() => {})
+    })
+  })
+  if (signal.aborted) return false
+  if (code !== 0) {
+    if (lastError) appendLog(lastError)
+    throw new AppError(502, 'loom_fetch_failed', `loom-fetch endete mit Code ${code}${lastError ? `: ${lastError.replace(/^loom-fetch:\s*/, '')}` : ''}.`)
+  }
+  checkLoomPackage(modelsDir, p.output, '', { anyPreset: true })
+  return true
+}
+
+async function runFetch(ctx, jobCtx, p) {
+  const modelsDir = ctx.settings.modelsDir
   let ok = false
   try {
-    for (const origin of p.origins) {
-      if (origin.missing.length === 0) {
-        appendLog(`${origin.origin}: alle Dateien liegen schon unter ${origin.dir} — nichts zu laden.`)
-        continue
-      }
-      const totalBytes = origin.missing.reduce((s, f) => s + f.size, 0)
-      appendLog(`${origin.origin}: ${origin.missing.length} Datei(en), ${gib(totalBytes)} aus ${origin.repo} → ${origin.dir}`)
-      const targetDir = safeResolve(modelsDir, origin.dir)
-      fs.mkdirSync(targetDir, { recursive: true })
-      const result = await runDownload(ctx, jobCtx, {
-        repo: origin.repo,
-        revision: origin.revision,
-        includes: origin.missing.map((f) => f.path),
-        targetDir,
-        totalBytes,
-        selected: origin.missing,
-      })
-      if (result?.cancelled || signal.aborted) return { cancelled: true }
-    }
-
-    setMessage('loom-fetch installiert das Paket …')
-    setProgress({ pct: null, done: null, total: null, rate: null, eta: null })
-    const name = loomFetchContainer(p.jobKey)
-    const argv = buildLoomFetchArgv({
+    if (!(await prefetchOrigins(ctx, jobCtx, p.origins))) return { cancelled: true }
+    const installed = await installWithLoomFetch(ctx, jobCtx, {
       image: p.image,
-      modelsDir,
       repo: p.repo,
       preset: p.preset,
       output: p.output,
       origins: Object.fromEntries(p.origins.map((o) => [o.origin, o.dir])),
       scratch: p.scratch,
-      name,
+      jobKey: p.jobKey,
       tokenFile: p.tokenFile,
     })
-    fs.mkdirSync(scratchAbs, { recursive: true })
-    appendLog(`loom-fetch ${p.repo}${p.preset ? `:${p.preset}` : ''} → ${p.output}`)
-    let lastPhase = ''
-    const code = await new Promise((resolve, reject) => {
-      const child = stream('podman', argv, {
-        onStderr: (line) => {
-          const parsed = parseFetchLine(line)
-          if (!parsed) return
-          if (parsed.phase !== lastPhase) appendLog(line.trim())
-          lastPhase = parsed.phase
-          setMessage(`loom-fetch ${PHASES[parsed.phase] ?? parsed.phase}${parsed.files ? ` (${parsed.files} Dateien)` : ''}`)
-          if (parsed.pct !== null) setProgress({ pct: parsed.pct, done: null, total: null, rate: null, eta: null })
-        },
-        onExit: (exitCode) => resolve(exitCode),
-      })
-      child.on('error', reject)
-      onCancel(() => {
-        run('podman', ['kill', name], { allowFailure: true, timeoutMs: 15_000 }).catch(() => {})
-      })
-    })
-    if (signal.aborted) return { cancelled: true }
-    if (code !== 0) {
-      throw new AppError(502, 'loom_fetch_failed', `loom-fetch endete mit Code ${code}. Details stehen im Job-Log.`)
-    }
-    checkLoomPackage(modelsDir, p.output, '', { anyPreset: true })
+    if (!installed) return { cancelled: true }
     ok = true
-    setProgress({ pct: 100, done: null, total: null, rate: null, eta: 0 })
-    appendLog(`Fertig: ${p.output}.`)
+    jobCtx.setProgress({ pct: 100, done: null, total: null, rate: null, eta: 0 })
+    jobCtx.appendLog(`Fertig: ${p.output}.`)
     return { output: p.output }
   } finally {
-    fs.rmSync(scratchAbs, { recursive: true, force: true })
+    fs.rmSync(safeResolve(modelsDir, p.scratch), { recursive: true, force: true })
     if (p.tokenFile) fs.rmSync(p.tokenFile, { force: true })
     // A half-installed package would be listed and fail at start; the large
     // files stay in the tree, so a retry does not download them again.

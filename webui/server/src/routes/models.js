@@ -6,6 +6,7 @@ import { z } from 'zod'
 
 import { badRequest, conflict, notFound } from '../lib/errors.js'
 import { loomPackageInfo, searchLoomCatalog } from '../loom/catalog.js'
+import { analyzeConversion, startLoomConvert } from '../loom/convert.js'
 import { deleteLoomPackage, startLoomFetch } from '../loom/fetch.js'
 import { scanLoomPackages } from '../loom/packages.js'
 import { q, validate } from '../lib/validate.js'
@@ -20,6 +21,13 @@ const loomFetchBody = z.object({
   repo: z.string().min(1).max(200),
   preset: z.string().max(100).optional(),
   name: z.string().max(100).optional(),
+})
+const loomConvertBody = z.object({
+  repo: z.string().min(1).max(200),
+  preset: z.string().max(100).optional(),
+  source: z.string().min(1).max(1000),
+  name: z.string().max(100).optional(),
+  verify: z.boolean().optional(),
 })
 const loomPathQuery = z.object({ path: z.string().min(1).max(1000) })
 const loomRepoQuery = z.object({ repo: z.string().min(1).max(200) })
@@ -118,6 +126,45 @@ export function modelRoutes(ctx) {
       const { repo, preset = '', output } = previous.meta ?? {}
       if (!repo || !output) throw badRequest('Zu diesem Job sind keine Angaben gespeichert. Bitte das Paket neu wählen.')
       const job = await startLoomFetch(ctx, { repo, preset, name: output.split('/').pop() })
+      ctx.jobs.cancel(previous.id)
+      res.status(202).json({ jobId: job.id, job: job.toJSON() })
+    } catch (err) {
+      next(err)
+    }
+  })
+
+  /**
+   * Whether a GGUF of one's own fits a package as template, and how: same
+   * layout (copied, lossless), other types (requantized) or not at all. Reads
+   * headers only — the template's over Range requests, the source's from disk.
+   */
+  router.post('/loom/convert/check', validate({ body: loomConvertBody }), async (req, res, next) => {
+    try {
+      const { _internal, ...analysis } = await analyzeConversion(ctx, req.body)
+      res.json({ analysis })
+    } catch (err) {
+      next(err)
+    }
+  })
+
+  /** Make the package as a job: write the source in the template's layout, check it, install it. */
+  router.post('/loom/convert', validate({ body: loomConvertBody.extend({ name: z.string().min(1).max(100) }) }), async (req, res, next) => {
+    try {
+      const job = await startLoomConvert(ctx, req.body)
+      res.status(202).json({ jobId: job.id, job: job.toJSON() })
+    } catch (err) {
+      next(err)
+    }
+  })
+
+  router.post('/loom/convert/:id/resume', async (req, res, next) => {
+    try {
+      const previous = ctx.jobs.get(req.params.id)
+      if (previous.type !== 'loom-convert') throw badRequest('Dieser Job erstellt kein Loom-Paket.')
+      if (!previous.finished) throw conflict('Dieser Job läuft noch.')
+      const { repo, preset, source, output, verify } = previous.meta ?? {}
+      if (!repo || !source || !output) throw badRequest('Zu diesem Job sind keine Angaben gespeichert.')
+      const job = await startLoomConvert(ctx, { repo, preset, source, name: output.split('/').pop(), verify })
       ctx.jobs.cancel(previous.id)
       res.status(202).json({ jobId: job.id, job: job.toJSON() })
     } catch (err) {

@@ -8,6 +8,7 @@ import { PageHead } from '../components/Layout.jsx'
 import { ConfirmDialog } from '../components/Modal.jsx'
 import { useToast } from '../components/Toast.jsx'
 import { formatBytes } from '../components/format.js'
+import { LoomConvertDialog } from './LoomConvertDialog.jsx'
 import { LoomFetchDialog } from './LoomFetchDialog.jsx'
 import { ModelDownloadQueue } from './ModelDownloadQueue.jsx'
 import { StartServerDialog } from './StartServerDialog.jsx'
@@ -24,6 +25,7 @@ export function LoomModels() {
   const toast = useToast()
   const queryClient = useQueryClient()
   const [fetching, setFetching] = useState(false)
+  const [converting, setConverting] = useState(false)
   const [startFrom, setStartFrom] = useState(null)
   const [pendingDelete, setPendingDelete] = useState(null)
 
@@ -55,6 +57,9 @@ export function LoomModels() {
             : 'Pakete für AMDs Loom im Modellverzeichnis.'
         }
       >
+        <button className="btn" type="button" onClick={() => setConverting(true)}>
+          Eigene GGUF umwandeln
+        </button>
         <button className="btn btn-primary" type="button" onClick={() => setFetching(true)}>
           Paket holen
         </button>
@@ -66,6 +71,11 @@ export function LoomModels() {
         schon da ist, wird nicht noch einmal geladen. Gestartet wird ein Paket als Server mit der Engine Loom.
       </p>
 
+      <ModelDownloadQueue
+        type="loom-convert"
+        invalidate={['loom-packages']}
+        resumePath={(id) => `/models/loom/convert/${id}/resume`}
+      />
       <ModelDownloadQueue
         type="loom-fetch"
         invalidate={['loom-packages']}
@@ -150,6 +160,7 @@ export function LoomModels() {
       </div>
 
       {fetching ? <LoomFetchDialog onClose={() => setFetching(false)} /> : null}
+      {converting ? <LoomConvertDialog onClose={() => setConverting(false)} /> : null}
       {startFrom ? <StartServerDialog initial={startFrom} onClose={() => setStartFrom(null)} /> : null}
       {pendingDelete ? (
         <ConfirmDialog

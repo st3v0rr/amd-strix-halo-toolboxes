@@ -521,6 +521,40 @@ export const tools = [
     run: (args, api) => api('POST', '/models/loom/fetch', { body: args }),
   },
   {
+    name: 'check_loom_conversion',
+    title: 'Eigene GGUF für Loom prüfen',
+    description:
+      'Prüft, ob eine GGUF aus dem Modellverzeichnis (z. B. ein abliteriertes oder feinjustiertes Modell) mit einem Loom-Paket als Vorlage läuft: "copy" = gleiches Tensor-Layout, verlustfrei; "requantize" = andere Typen, wird neu quantisiert (braucht eine genaue Quelle wie Q8_0); "incompatible" = andere Architektur. Liest nur Header.',
+    inputSchema: obj(
+      {
+        repo: str('Vorlage: Loom-Paket von loom-fun für dasselbe Basismodell.'),
+        preset: str('Preset der Vorlage, nötig bei mehreren.'),
+        source: str('Erste GGUF-Datei der Quelle relativ zum Modellverzeichnis (list_models, Feld "primary").'),
+      },
+      ['repo', 'source'],
+    ),
+    annotations: ONLINE_READ,
+    run: (args, api) => api('POST', '/models/loom/convert/check', { body: args }),
+  },
+  {
+    name: 'convert_to_loom_package',
+    title: 'Eigene GGUF als Loom-Paket',
+    description:
+      'Baut als Job ein Loom-Paket aus einer eigenen GGUF mit einem loom-fun-Paket als Vorlage (erst check_loom_conversion). Die Qualität wird per KL-Divergenz gegen die Quelle geprüft; dafür muss das Modell in den freien Speicher passen (laufende Server vorher stoppen). Danach create_loom_server.',
+    inputSchema: obj(
+      {
+        repo: str('Vorlage: Loom-Paket von loom-fun.'),
+        preset: str('Preset der Vorlage, nötig bei mehreren.'),
+        source: str('Erste GGUF-Datei der Quelle relativ zum Modellverzeichnis.'),
+        name: str('Verzeichnisname unter loom/.'),
+        verify: bool('Qualitätsprüfung per KL-Divergenz (Standard: true).'),
+      },
+      ['repo', 'source', 'name'],
+    ),
+    annotations: ONLINE_WRITE,
+    run: (args, api) => api('POST', '/models/loom/convert', { body: args }),
+  },
+  {
     name: 'delete_loom_package',
     title: 'Loom-Paket löschen',
     description:
