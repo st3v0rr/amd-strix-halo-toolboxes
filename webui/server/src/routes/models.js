@@ -5,6 +5,8 @@ import express from 'express'
 import { z } from 'zod'
 
 import { badRequest, conflict, notFound } from '../lib/errors.js'
+import { loomPackageInfo, searchLoomCatalog } from '../loom/catalog.js'
+import { deleteLoomPackage, startLoomFetch } from '../loom/fetch.js'
 import { scanLoomPackages } from '../loom/packages.js'
 import { q, validate } from '../lib/validate.js'
 import { startDownload } from '../models/download.js'
@@ -13,6 +15,15 @@ import { listGgufFiles, searchRepos } from '../models/hfapi.js'
 import { safeResolve } from '../models/paths.js'
 import { diskUsage, invalidateModelCache, scanModels } from '../models/scan.js'
 import { listServers, stopServer } from '../podman/servers.js'
+
+const loomFetchBody = z.object({
+  repo: z.string().min(1).max(200),
+  preset: z.string().max(100).optional(),
+  name: z.string().max(100).optional(),
+})
+const loomPathQuery = z.object({ path: z.string().min(1).max(1000) })
+const loomRepoQuery = z.object({ repo: z.string().min(1).max(200) })
+const loomSearchQuery = z.object({ q: z.string().max(100).optional() })
 
 const deleteQuery = z.object({
   key: z.string().min(1),
@@ -62,6 +73,61 @@ export function modelRoutes(ctx) {
   router.get('/loom', (req, res, next) => {
     try {
       res.json({ modelsDir: modelsDir(), packages: scanLoomPackages(modelsDir()) })
+    } catch (err) {
+      next(err)
+    }
+  })
+
+  /** Packages one can install: loom-fun's for the Strix Halo, from Hugging Face. */
+  router.get('/loom/catalog', validate({ query: loomSearchQuery }), async (req, res, next) => {
+    try {
+      res.json({ packages: await searchLoomCatalog(ctx.config.data.hfToken || '', req.query.q ?? '') })
+    } catch (err) {
+      next(err)
+    }
+  })
+
+  /** One package's presets, model and measured throughput, before fetching it. */
+  router.get('/loom/info', validate({ query: loomRepoQuery }), async (req, res, next) => {
+    try {
+      res.json({ package: await loomPackageInfo(ctx.config.data.hfToken || '', req.query.repo) })
+    } catch (err) {
+      next(err)
+    }
+  })
+
+  /** Install a package below loom/ as a job; its large files come through hf download. */
+  router.post('/loom/fetch', validate({ body: loomFetchBody }), async (req, res, next) => {
+    try {
+      const job = await startLoomFetch(ctx, req.body)
+      res.status(202).json({ jobId: job.id, job: job.toJSON() })
+    } catch (err) {
+      next(err)
+    }
+  })
+
+  /**
+   * Start an interrupted package fetch again. The large files already in the
+   * tree are reused, so it picks up where the downloads stood.
+   */
+  router.post('/loom/fetch/:id/resume', async (req, res, next) => {
+    try {
+      const previous = ctx.jobs.get(req.params.id)
+      if (previous.type !== 'loom-fetch') throw badRequest('Dieser Job holt kein Loom-Paket.')
+      if (!previous.finished) throw conflict('Dieser Job läuft noch — er muss nicht fortgesetzt werden.')
+      const { repo, preset = '', output } = previous.meta ?? {}
+      if (!repo || !output) throw badRequest('Zu diesem Job sind keine Angaben gespeichert. Bitte das Paket neu wählen.')
+      const job = await startLoomFetch(ctx, { repo, preset, name: output.split('/').pop() })
+      ctx.jobs.cancel(previous.id)
+      res.status(202).json({ jobId: job.id, job: job.toJSON() })
+    } catch (err) {
+      next(err)
+    }
+  })
+
+  router.delete('/loom', validate({ query: loomPathQuery }), async (req, res, next) => {
+    try {
+      res.json(deleteLoomPackage(ctx, req.query.path, await listServers()))
     } catch (err) {
       next(err)
     }

@@ -6,6 +6,7 @@ import { Layout } from './components/Layout.jsx'
 import { useDocumentTitle } from './components/useDocumentTitle.js'
 import { Dashboard } from './pages/Dashboard.jsx'
 import { Images } from './pages/Images.jsx'
+import { LoomModels } from './pages/LoomModels.jsx'
 import { MediaModels } from './pages/MediaModels.jsx'
 import { Models } from './pages/Models.jsx'
 import { Network } from './pages/Network.jsx'
@@ -39,6 +40,7 @@ export function App() {
         <Route path="servers" element={<Servers />} />
         <Route path="servers/:name" element={<ServerDetail />} />
         <Route path="models" element={<Models />} />
+        <Route path="loom-models" element={<LoomModels />} />
         <Route path="media-models" element={<MediaModels />} />
         {/* The old settings page; starting now lives under Server, models here. */}
         <Route path="media" element={<Navigate to="/media-models" replace />} />

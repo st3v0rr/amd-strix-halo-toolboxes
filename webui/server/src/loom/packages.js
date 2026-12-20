@@ -35,6 +35,11 @@ function readCard(file) {
   return { id: String(card.model.id), title: String(card.model.name ?? card.model.id), presets }
 }
 
+/** Whether a directory is a Loom package (a readable card with presets). */
+export function isLoomPackageDir(dir) {
+  return readCard(path.join(dir, CARD)) !== null
+}
+
 /** Bytes of the package's weights (parameter/), or null when unreadable. */
 function weightBytes(dir) {
   try {
@@ -103,9 +108,10 @@ export function scanLoomPackages(modelsDir) {
  * @param {string} modelsDir
  * @param {string} modelPath package directory, relative to modelsDir
  * @param {string} [preset] '' for the card's own
+ * @param {{anyPreset?: boolean}} [opts] anyPreset: only check that it is a package
  * @returns {{rel: string, id: string, presets: string[], preset: string}}
  */
-export function checkLoomPackage(modelsDir, modelPath, preset = '') {
+export function checkLoomPackage(modelsDir, modelPath, preset = '', { anyPreset = false } = {}) {
   const rel = normalizeModelPath(modelPath).replace(/\/+$/, '').replace(/\/model\.json$/, '')
   const dir = safeResolve(modelsDir, rel)
   const card = readCard(path.join(dir, CARD))
@@ -117,7 +123,7 @@ export function checkLoomPackage(modelsDir, modelPath, preset = '') {
   if (preset && !card.presets.includes(preset)) {
     throw badRequest(`Das Paket hat kein Preset '${preset}'. Vorhanden: ${card.presets.join(', ')}.`)
   }
-  if (!preset && card.presets.length > 1) {
+  if (!preset && !anyPreset && card.presets.length > 1) {
     throw badRequest(`Das Paket hat mehrere Presets (${card.presets.join(', ')}). Bitte eines wählen.`)
   }
   return { rel, id: card.id, presets: card.presets, preset: preset || '' }

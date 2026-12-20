@@ -3,6 +3,7 @@ import path from 'node:path'
 
 import { SHARD_RE } from '../../../shared/constants.js'
 import { isProjector } from '../../../shared/quant.js'
+import { isLoomPackageDir } from '../loom/packages.js'
 
 const MAX_DEPTH = 6
 const SKIP_DIRS = new Set(['.cache', '.git', '.locks', 'node_modules'])
@@ -60,6 +61,10 @@ export async function scanModels(modelsDir, { force = false } = {}) {
       const rel = relDir ? `${relDir}/${name}` : name
 
       if (entry.isDirectory()) {
+        // A Loom package's GGUFs belong to the package: listed here they would
+        // look like llama.cpp models, and deleting one would break it. They
+        // are shown, and removed, as a package on the Loom page instead.
+        if (isLoomPackageDir(abs)) continue
         await walk(abs, rel, depth + 1)
         continue
       }

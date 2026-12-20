@@ -8,6 +8,7 @@ const LINKS = [
   { to: '/', label: 'Übersicht', end: true },
   { to: '/servers', label: 'Server' },
   { to: '/models', label: 'Llama.cpp-Modelle' },
+  { to: '/loom-models', label: 'Loom-Pakete' },
   { to: '/media-models', label: 'MediaAPI-Modelle' },
   { to: '/images', label: 'Images' },
   { to: '/network', label: 'Netzwerk' },
