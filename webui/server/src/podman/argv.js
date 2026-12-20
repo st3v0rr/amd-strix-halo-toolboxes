@@ -651,9 +651,10 @@ export function buildLoomPlanArgv({ image, repo, preset = '', tokenFile = null }
  * @param {string} spec.scratch scratch directory relative to the tree
  * @param {string} spec.name from loomFetchContainer()
  * @param {string|null} [spec.tokenFile]
+ * @param {boolean} [spec.noVerify] for a package made from another GGUF (loom/convert.js)
  */
 export function buildLoomFetchArgv(spec) {
-  const { image, modelsDir, repo, preset = '', output, origins = {}, scratch, name, tokenFile = null } = spec
+  const { image, modelsDir, repo, preset = '', output, origins = {}, scratch, name, tokenFile = null, noVerify = false } = spec
   const argv = [
     'run',
     '--rm',
@@ -677,6 +678,8 @@ export function buildLoomFetchArgv(spec) {
   )
   argv.push(`huggingface:${repo}${preset ? `:${preset}` : ''}`, `--output=${CONTAINER_MODELS_DIR}/${output}`)
   for (const [origin, dir] of Object.entries(origins)) argv.push(`--origin=${origin}=${CONTAINER_MODELS_DIR}/${dir}`)
+  // A converted GGUF carries other tensors than the card's checksums describe.
+  if (noVerify) argv.push('--no-verify-parameters')
   argv.push('--no-input', '--json')
   return argv
 }

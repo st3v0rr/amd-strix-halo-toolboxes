@@ -247,6 +247,7 @@ export const JOB_TYPE = /** @type {const} */ ([
   'model-download',
   'media-model-fetch',
   'loom-fetch',
+  'loom-convert',
   'image-pull',
   'feature-detect',
   'app-update',

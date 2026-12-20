@@ -26,13 +26,13 @@ const PLAN = [
   file('@model/tokenizer.json', PKG, 'tokenizer.json', 9_000_000),
 ]
 
-test('origins: other repos go to their usual directory, the package repo to scratch, small files to loom-fetch', () => {
+test('origins: other repos go to their usual directory, the package repo to scratch, every origin file included', () => {
   const plan = planOrigins(PLAN, PKG, '.loom-fetch/j1', () => null)
   assert.deepEqual(
     plan.map((o) => [o.origin, o.dir, o.missing.length]),
     [
       ['checkpoint', 'Qwen4-35B-A3B-GGUF', 2],
-      ['model', '.loom-fetch/j1/model', 1],
+      ['model', '.loom-fetch/j1/model', 2],
     ],
   )
 })
