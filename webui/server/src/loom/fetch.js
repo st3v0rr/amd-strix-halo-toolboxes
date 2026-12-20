@@ -191,6 +191,9 @@ export async function startLoomFetch(ctx, { repo, preset = '', name = '' }) {
   if (!preset && info.presets.length > 1) {
     throw badRequest(`Das Paket hat mehrere Presets (${info.presets.map((p) => p.name).join(', ')}). Bitte eines wählen.`)
   }
+  // The card may list presets for other GPUs too (left out above); loom-fetch
+  // still wants a choice then, so the one Strix Halo preset is named.
+  if (!preset && info.presets.length === 1) preset = info.presets[0].name
   const image = loomImage()
   if (!(await imageId(image))) throw failedDependency(`Das Image ${image} liegt nicht lokal vor. Lade es zuerst unter „Images“.`)
   if (!(await which('hf', ['--version'])).available) {
