@@ -246,6 +246,7 @@ export const JOB_FINISHED_STATUS = /** @type {const} */ ([
 export const JOB_TYPE = /** @type {const} */ ([
   'model-download',
   'media-model-fetch',
+  'loom-fetch',
   'image-pull',
   'feature-detect',
   'app-update',

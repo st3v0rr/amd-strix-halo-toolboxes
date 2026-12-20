@@ -603,6 +603,74 @@ export function buildMediaRemoveArgv({ image, modelsDir, model, profile, dryRun 
   return argv
 }
 
+/**
+ * One-shot Loom package containers: `loom-fetch` from the Loom image, named
+ * per job so a cancel can reach exactly its own, and labelled as ours.
+ */
+export const LOOM_FETCH_LABEL = 'shx.loom-fetch'
+export function loomFetchContainer(jobId) {
+  return `shx-loom-fetch-${String(jobId).replace(/[^A-Za-z0-9]/g, '').slice(0, 12)}`
+}
+const LOOM_TOKEN_MOUNT = '/run/secrets/hf-token'
+
+/**
+ * `loom-fetch --dry-run --json`: what a package would install, file by file,
+ * with each file's source repository, revision, size and checksum. Needs the
+ * network but no mount: it writes nothing.
+ *
+ * @param {{image: string, repo: string, preset?: string, tokenFile?: string|null}} spec
+ */
+export function buildLoomPlanArgv({ image, repo, preset = '', tokenFile = null }) {
+  const argv = ['run', '--rm', ...ONE_SHOT_HARDENING]
+  if (tokenFile) argv.push('-v', `${tokenFile}:${LOOM_TOKEN_MOUNT}:ro,z`, '-e', `HF_TOKEN_PATH=${LOOM_TOKEN_MOUNT}`)
+  argv.push('--entrypoint', 'loom-fetch', image, `huggingface:${repo}${preset ? `:${preset}` : ''}`)
+  argv.push('--output=/tmp/plan', '--dry-run', '--no-input', '--json')
+  return argv
+}
+
+/**
+ * `loom-fetch` installing a package into the model tree.
+ *
+ * The tree is mounted writable — the only container that gets it so — because
+ * the package is written into it and the files of `origins` (directories in
+ * the same tree, holding the large files the job already downloaded) are
+ * hard-linked into the package rather than copied. HF_HOME is the job's own
+ * scratch directory in the tree, removed afterwards. `repo`, `preset` and
+ * `name` have been checked before they get here; the origin directories are
+ * paths below the tree.
+ *
+ * @param {object} spec
+ * @param {string} spec.image
+ * @param {string} spec.modelsDir
+ * @param {string} spec.repo
+ * @param {string} [spec.preset]
+ * @param {string} spec.output package directory, relative to the tree
+ * @param {Record<string,string>} [spec.origins] origin name -> directory relative to the tree
+ * @param {string} spec.scratch scratch directory relative to the tree
+ * @param {string} spec.name from loomFetchContainer()
+ * @param {string|null} [spec.tokenFile]
+ */
+export function buildLoomFetchArgv(spec) {
+  const { image, modelsDir, repo, preset = '', output, origins = {}, scratch, name, tokenFile = null } = spec
+  const argv = [
+    'run',
+    '--rm',
+    '--name',
+    name,
+    '--label',
+    `${LOOM_FETCH_LABEL}=true`,
+    ...ONE_SHOT_HARDENING,
+    '-v',
+    `${modelsDir}:${CONTAINER_MODELS_DIR}:z`,
+  ]
+  if (tokenFile) argv.push('-v', `${tokenFile}:${LOOM_TOKEN_MOUNT}:ro,z`, '-e', `HF_TOKEN_PATH=${LOOM_TOKEN_MOUNT}`)
+  argv.push('-e', `HF_HOME=${CONTAINER_MODELS_DIR}/${scratch}/hf`, '--entrypoint', 'loom-fetch', image)
+  argv.push(`huggingface:${repo}${preset ? `:${preset}` : ''}`, `--output=${CONTAINER_MODELS_DIR}/${output}`)
+  for (const [origin, dir] of Object.entries(origins)) argv.push(`--origin=${origin}=${CONTAINER_MODELS_DIR}/${dir}`)
+  argv.push('--no-input', '--json')
+  return argv
+}
+
 /** Name of the per-worker cache volume. Derived so two workers never share one. */
 export function rpcCacheVolume(containerName) {
   return `shx-rpc-cache-${containerName}`

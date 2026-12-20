@@ -488,6 +488,48 @@ export const tools = [
     run: (_args, api) => api('GET', '/models/loom'),
   },
   {
+    name: 'search_loom_catalog',
+    title: 'Loom-Pakete suchen',
+    description:
+      'Sucht installierbare Loom-Pakete (von loom-fun auf Hugging Face, für den Strix Halo), nach Downloads sortiert. Details mit get_loom_package_info, installieren mit fetch_loom_package.',
+    inputSchema: obj({ q: str('Suchbegriff, z. B. "qwen4". Leer: alle.') }),
+    annotations: ONLINE_READ,
+    run: ({ q }, api) => api('GET', '/models/loom/catalog', { query: q ? { q } : {} }),
+  },
+  {
+    name: 'get_loom_package_info',
+    title: 'Loom-Paket ansehen',
+    description: 'Presets (mit Kontextgröße), Modell, Basis-GGUF und die gemessenen Strix-Halo-Werte eines Loom-Pakets, bevor man es holt.',
+    inputSchema: obj({ repo: str('Repository, z. B. "loom-fun/Qwen-Qwen4-35B-A3B-loom".') }, ['repo']),
+    annotations: ONLINE_READ,
+    run: ({ repo }, api) => api('GET', '/models/loom/info', { query: { repo } }),
+  },
+  {
+    name: 'fetch_loom_package',
+    title: 'Loom-Paket holen',
+    description:
+      'Installiert ein Loom-Paket als Job unter loom/<name> im Modellverzeichnis. Die großen GGUF-Dateien lädt hf download in den normalen Modellbaum (schon vorhandene werden wiederverwendet), loom-fetch bindet sie per Hardlink ein. Fortschritt mit get_job; danach create_loom_server.',
+    inputSchema: obj(
+      {
+        repo: str('Repository von loom-fun, z. B. "loom-fun/Qwen-Qwen4-35B-A3B-loom".'),
+        preset: str('Preset, nötig wenn das Paket mehrere hat (get_loom_package_info).'),
+        name: str('Verzeichnisname unter loom/. Standard: der Repository-Name ohne "-loom".'),
+      },
+      ['repo'],
+    ),
+    annotations: ONLINE_WRITE,
+    run: (args, api) => api('POST', '/models/loom/fetch', { body: args }),
+  },
+  {
+    name: 'delete_loom_package',
+    title: 'Loom-Paket löschen',
+    description:
+      'Löscht ein installiertes Loom-Paket (Pfad aus list_loom_packages). Abgelehnt, solange ein Loom-Server es benutzt. GGUF-Dateien, die das Paket mit dem Modellbaum teilt, bleiben dort.',
+    inputSchema: obj({ path: str('Paketpfad, z. B. "loom/Qwen-Qwen4-35B-A3B".') }, ['path']),
+    annotations: DESTRUCTIVE,
+    run: ({ path }, api) => api('DELETE', '/models/loom', { query: { path } }),
+  },
+  {
     name: 'delete_model',
     title: 'Modell löschen',
     description:

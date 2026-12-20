@@ -207,7 +207,12 @@ export async function startDownload(ctx, { repo, revision = 'main', include, tar
   )
 }
 
-function runDownload(ctx, { setProgress, appendLog, setMessage, onCancel, signal }, params) {
+/**
+ * One `hf download` of the given files into targetDir, reporting into a job.
+ * Also the large-file step of a Loom package fetch (loom/fetch.js), which is
+ * why it is exported.
+ */
+export function runDownload(ctx, { setProgress, appendLog, setMessage, onCancel, signal }, params) {
   const { repo, revision, includes, targetDir, totalBytes, selected } = params
 
   // Two independent progress sources; see hfprogress.js for why.

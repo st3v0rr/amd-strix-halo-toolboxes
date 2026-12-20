@@ -5,7 +5,7 @@ import { log } from '../lib/log.js'
 const API = 'https://huggingface.co/api'
 const TIMEOUT_MS = 15_000
 
-async function hfFetch(url, token) {
+export async function hfFetch(url, token, { text = false } = {}) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
   try {
@@ -29,7 +29,7 @@ async function hfFetch(url, token) {
     if (!res.ok) {
       throw new AppError(502, 'hf_error', `Hugging Face antwortete mit ${res.status}.`)
     }
-    return await res.json()
+    return text ? await res.text() : await res.json()
   } catch (err) {
     if (err instanceof AppError) throw err
     if (err.name === 'AbortError') {
