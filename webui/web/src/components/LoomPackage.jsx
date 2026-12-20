@@ -33,7 +33,8 @@ export function EngineSwitch({ value, onChange }) {
       {value === 'loom' ? (
         <span className="hint">
           AMDs Loom mit Programmen, die für genau ein Modell erzeugt sind. Für Qwen4 deutlich schneller als
-          llama.cpp. Es braucht ein Loom-Paket im Modellverzeichnis.
+          llama.cpp; Chat, Bilder, Tool-Calls und Thinking gehen, <code>stop</code>, JSON-Schema und die
+          Anthropic-API nicht. Es braucht ein Loom-Paket im Modellverzeichnis.
         </span>
       ) : null}
     </div>

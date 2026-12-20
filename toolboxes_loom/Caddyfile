@@ -9,6 +9,9 @@
 #   POST /v1/completions        with the API key
 #   GET  /v1/models             with the API key
 #
+# Chat and completions go to {$LOOM_CHAT_UPSTREAM}: model-alias.py, which sets
+# the model name Loom routes by, or loom-serve itself with LOOM_ANY_MODEL=0.
+#
 # Everything else gets 404, unauthenticated requests 401. The key is compared
 # at request time from the environment, so its characters never go through the
 # Caddyfile parser.
@@ -39,14 +42,19 @@
 		header @unauthorized WWW-Authenticate Bearer
 		respond @unauthorized `{"error":{"code":401,"message":"Invalid API Key","type":"authentication_error"}}` 401
 
-		@api expression `({method} == "POST" && ({path} == "/v1/chat/completions" || {path} == "/v1/completions")) || ({method} == "GET" && {path} == "/v1/models")`
-		request_body @api {
+		@generate expression `{method} == "POST" && ({path} == "/v1/chat/completions" || {path} == "/v1/completions")`
+		request_body @generate {
 			max_size 64MB
 		}
-		reverse_proxy @api 127.0.0.1:{$LOOM_INTERNAL_PORT} {
+		reverse_proxy @generate {$LOOM_CHAT_UPSTREAM} {
 			header_up -Authorization
 			# Stream server-sent events as they come.
 			flush_interval -1
+		}
+
+		@models expression `{method} == "GET" && {path} == "/v1/models"`
+		reverse_proxy @models 127.0.0.1:{$LOOM_INTERNAL_PORT} {
+			header_up -Authorization
 		}
 
 		header Content-Type application/json

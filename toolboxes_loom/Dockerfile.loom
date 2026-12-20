@@ -41,7 +41,8 @@ RUN python -m pip install --upgrade pip \
 
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY entrypoint.sh /usr/local/bin/loom-entrypoint
-RUN chmod 0755 /usr/local/bin/loom-entrypoint
+COPY model-alias.py /usr/local/lib/loom/model-alias.py
+RUN chmod 0755 /usr/local/bin/loom-entrypoint && python -m py_compile /usr/local/lib/loom/model-alias.py
 
 # MODEL_PATH: a Loom package directory (or its model.json). PORT: the one
 # published port. The API key comes from API_KEY_FILE or API_KEY; without one

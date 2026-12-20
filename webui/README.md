@@ -210,10 +210,15 @@ Dialog listet die Pakete, die dort liegen; hat eines mehrere Presets, wählst du
 eines. Kontext, GPU-Layer, Threads, Projektor und Speculative Decoding gibt es
 für Loom nicht, das legt das Paket fest.
 
-Zwei Unterschiede zu llama-server:
+Unterschiede zu llama-server:
 
-- **Der Modellname zählt.** Loom beantwortet nur Anfragen, deren `model` der
-  Containername ist; llama-server ignoriert das Feld. `GET /v1/models` nennt ihn.
+- **Nicht alles geht.** Chat, Streaming, Bilder, Tool-Calls und Thinking ja;
+  `stop`-Sequenzen, JSON-Schema-Ausgabe, Logprobs, `n` > 1, `/v1/completions`,
+  `/v1/messages` (Anthropic) und `/v1/responses` nicht — die Tabelle steht in
+  der [README des Images](../toolboxes_loom/README.md#what-differs-from-llama-server).
+  Clients, die darauf bauen, bleiben auf llama.cpp.
+- **Der Modellname** ist der Containername (`GET /v1/models`). Anfragen mit einem
+  anderen Namen nimmt das Image trotzdem an, wie llama-server.
 - **Der API-Key ist eine Datei** (`~/.config/strix-halo-webui/loom-keys/<name>.key`,
   0600), schreibgeschützt in den Container gemountet — er steht weder im Aufruf
   noch in der Umgebung. Die Detailseite zeigt ihn auf **Anzeigen**. Fehlt die
