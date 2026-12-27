@@ -54,6 +54,14 @@ RUN python -c 'import torch; print(torch.__version__)' && \
 # /etc/profile.d/); this container starts Python directly, so they are set here.
 ENV TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1
 ENV TORCH_BLAS_PREFER_HIPBLASLT=1
+# MIOpen's default tunes every convolution the first time a size is decoded:
+# 72 s for a first 1024x1024 image, 330 s for 2048x2048. Mode 2 takes its own
+# estimate instead (a 2048 decode is then 2 s slower) and still uses what an
+# earlier image tuned into the /data/home database.
+ENV MIOPEN_FIND_MODE=2
+# Keep Triton 3.9's default (fused multiply-add) when 3.10 changes it: the
+# kernels in providers/strix_attention.py were measured with it.
+ENV TRITON_DEFAULT_FP_FUSION=1
 
 # Fedora ships /root as 0550, and with --cap-drop=all root cannot bypass that,
 # so Triton's kernel cache in $HOME/.triton fails. The web interface points

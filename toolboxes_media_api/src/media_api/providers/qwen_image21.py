@@ -12,6 +12,10 @@ lightx2v's Lightning v2-RL — each sampled on its release's own sigmas without
 dynamic shifting. LoRAs rather than the distilled checkpoints, so one set of
 base weights on disk serves all three profiles.
 
+The transformer runs on the kernels in strix_attention.py where the GPU is a
+gfx1151, and a profile with `predict_every` extrapolates part of its steps
+(step_prediction.py).
+
 The model draws RGBA: an image with transparent areas is saved with its alpha
 channel (PNG/WebP). Inputs keep theirs too; the pipeline composites them over
 white for the vision encoder and gives the VAE all four channels.
@@ -45,11 +49,17 @@ class QwenImage21Provider(Provider):
         from diffusers import AutoencoderKLQwenImage21, FlowMatchEulerDiscreteScheduler, QwenImage21Pipeline
         from transformers import AutoProcessor
 
+        from .step_prediction import StepPredictor
+        from .strix_attention import enable as enable_fast_attention
+
         base = self.settings.models_dir / self.model.base.path
         device = torch.device(self.settings.device)
         comps = self.profile.components
         ctx.report("loading_model", 0.05)
         transformer = self._load_transformer(base, comps["transformer"], device)
+        enable_fast_attention(transformer, device)
+        every = self.profile.predict_every
+        self.predictor = StepPredictor(transformer, every) if every else None
         ctx.report("loading_model", 0.5)
         text_encoder = self._load_text_encoder(base, comps["text_encoder"], device)
         ctx.report("loading_model", 0.9)
@@ -126,12 +136,16 @@ class QwenImage21Provider(Provider):
 
     def unload(self) -> None:
         self.pipe = None
+        self.predictor = None
 
     def generate(self, request: GenerationRequest, ctx: JobContext) -> Artifact:
         import torch
 
         sigmas = list(self.profile.sigmas)
         steps = len(sigmas) if sigmas else request.steps
+
+        if self.predictor is not None:
+            self.predictor.steps = steps
 
         def on_step(pipe, step, timestep, kwargs):
             if ctx.cancelled:

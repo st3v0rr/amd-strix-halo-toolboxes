@@ -221,6 +221,7 @@ real checkpoint headers (`tests/fixtures/checkpoint_keys.json.gz`).
 | qwen-image-2.1 **bf16** (default) | Comfy-Org `qwen_image_2.1_bf16` (fused gate/up split on load) + `qwen3vl_8b_bf16` + official VAE | BF16; 40 steps, no CFG | 48 |
 | qwen-image-2.1 turbo-8step (fast) | bf16 + Comfy-Org's Turbo LoRA (extracted from Qwen-Image-2.1-Turbo), Turbo's own 8 sigmas | LoRA fused (low-rank pairs and full norm diffs) | 48 |
 | qwen-image-2.1 lightning-4step (fastest) | bf16 + lightx2v Qwen-Image-2.1 Lightning v2-RL 4-step LoRA (rank 64), its own 4 sigmas | LoRA fused | 48 |
+| qwen-image-2.1 bf16-predicted (fast, close to bf16) | the bf16 files, nothing extra | BF16; 40 steps, the transformer computed at 18 of them and extrapolated at the rest | 48 |
 | minimax-h3 **int8** (default) | MiniMaxAI/MiniMax-H3 diffusers BF16 | INT8 per row while streaming from disk (transformer + Qwen3-VL), BF16 video VAE, FP32 audio VAE | 86 |
 | minimax-h3 turbo (fast) | int8 + larryvrh Turbo LoRA v4 (fused before quantizing), 6 steps; t2v/i2v/start-end only | | 86 |
 
@@ -257,6 +258,30 @@ Lightning sample their release's fixed schedule (`scheduler: fixed-sigmas` with 
 weights on disk serves all three profiles. The Comfy file fuses each block's SwiGLU gate and up projections into one
 `gate_up` matrix (gate rows first, as diffusers' own converter reads it); the loader splits it,
 and LoRAs made for that layout are split alike.
+
+**Speed of Qwen-Image-2.1.** Two things made it slow on gfx1151, and both are handled:
+
+- PyTorch's attention kernel (AOTriton) took more than half of each step at 2048 × 2048.
+  `providers/strix_attention.py` replaces it with Triton kernels written for this GPU, about
+  2.9 times as fast. They change results only by BF16 rounding. At every model load they are
+  checked against PyTorch; if they fail, or on another GPU, the model runs on diffusers' own path
+  and the log says so.
+- MIOpen tuned every convolution of the VAE when a size was decoded for the first time. The image
+  sets `MIOPEN_FIND_MODE=2`, which skips that; sizes tuned earlier keep their tuning.
+
+`bf16-predicted` computes the first four and last two steps and every third in between
+(`predict_every: 3`, `providers/step_prediction.py`); the others are extrapolated from the last
+two computed ones. Composition and text hold, small details differ from `bf16`.
+
+Seconds per image on a Ryzen AI Max+ 395 at 140 W, model loaded, text to image:
+
+| Profile | 1024² before | 1024² now | 2048² before | 2048² now |
+| :--- | ---: | ---: | ---: | ---: |
+| lightning-4step | 14 | 11 | 96 | 60 |
+| turbo-8step | 26 | 20 | 187 | 114 |
+| bf16-predicted | – | 44 | – | 242 |
+| bf16 | 125 | 100 | ≈ 890 (from the step time) | ≈ 515 (from the step time) |
+| first image of a size, lightning-4step | 87 | 14 | 421 | 62 |
 
 MiniMax-H3 facts the API enforces (from diffusers' pipeline): 24 fps only, 5–15 s with frames
 snapped up to `17n+5` (124…345), sides multiples of 32 up to 1344×768 pixels, aspect 1:4–4:1,
@@ -328,6 +353,5 @@ Container build: `./build.sh [--cpu-torch]`. CI: *Build & Publish Media API* (on
 the tests, builds and pushes `:media-api` and `:media-api_<timestamp>`. There is no container
 check in CI — the runner has no GPU, so the image is checked on the Strix Halo box itself.
 
-**Not verified here:** real inference on gfx1151. Loaders, key layouts and both pipelines are
-exercised on CPU with random weights; speed, memory estimates and output quality of the real
-weights on a Strix Halo box still need a first run there.
+**Not verified by the tests:** real inference on gfx1151. Loaders, key layouts and both pipelines
+are exercised on CPU with random weights; speed and output quality need a run on a Strix Halo box.

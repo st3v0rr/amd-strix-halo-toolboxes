@@ -292,6 +292,9 @@ class ProfileSpec:
     # A fixed sampling schedule (a distilled model's own sigmas): the step
     # count is its length and nothing else.
     sigmas: tuple[float, ...] = ()
+    # Compute the transformer only every n-th step and extrapolate the others
+    # (0: compute all), see providers/step_prediction.py.
+    predict_every: int = 0
 
     @property
     def usable(self) -> bool:
@@ -352,7 +355,9 @@ def _component_needed(name: str, task: str) -> bool:
     return not (name == "transformer" and task == "reference-to-video")
 
 
-def _parse_profile(model_id: str, model_tasks: tuple[str, ...], data: Any, where: str) -> ProfileSpec:
+def _parse_profile(
+    model_id: str, provider: str, model_tasks: tuple[str, ...], data: Any, where: str
+) -> ProfileSpec:
     if not isinstance(data, dict):
         raise ConfigError(f"{where}: expected a mapping")
     pid = data.get("id")
@@ -401,6 +406,11 @@ def _parse_profile(model_id: str, model_tasks: tuple[str, ...], data: Any, where
         raise ConfigError(f"{where}.sigmas: expected strictly decreasing values in (0, 1]")
     if bool(sigmas) != (scheduler == "fixed-sigmas"):
         raise ConfigError(f"{where}: 'sigmas' and scheduler 'fixed-sigmas' go together")
+    predict_every = data.get("predict_every", 0)
+    if type(predict_every) is not int or predict_every < 0 or predict_every == 1:
+        raise ConfigError(f"{where}.predict_every: expected a whole number of at least 2")
+    if predict_every and (sigmas or provider != "qwen-image-21"):
+        raise ConfigError(f"{where}.predict_every: only for undistilled qwen-image-21 profiles")
     return ProfileSpec(
         id=pid,
         label=str(data.get("label", pid)),
@@ -414,6 +424,7 @@ def _parse_profile(model_id: str, model_tasks: tuple[str, ...], data: Any, where
         scheduler=scheduler,
         defaults=dict(data.get("defaults") or {}),
         sigmas=sigmas,
+        predict_every=predict_every,
     )
 
 
@@ -448,7 +459,9 @@ def _parse_model(data: Any, where: str) -> ModelSpec:
     if not tasks or not set(tasks) <= set(TASKS):
         raise ConfigError(f"{where}.tasks: expected a non-empty subset of {TASKS}")
     base = FileRef.parse(data.get("base"), f"{where}.base", directory=True)
-    profiles = tuple(_parse_profile(mid, tasks, p, f"{where}.profiles") for p in data.get("profiles") or ())
+    profiles = tuple(
+        _parse_profile(mid, provider, tasks, p, f"{where}.profiles") for p in data.get("profiles") or ()
+    )
     ids = [p.id for p in profiles]
     if len(set(ids)) != len(ids):
         raise ConfigError(f"{where}: duplicate profile ids")

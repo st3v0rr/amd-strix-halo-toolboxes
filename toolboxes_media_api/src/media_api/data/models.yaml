@@ -307,6 +307,17 @@ models:
           transformer: *q21_transformer
           text_encoder: *q21_te
           vae: *q21_vae
+      - id: bf16-predicted
+        label: BF16, predicted steps (fast, close to bf16)
+        estimated_memory_gb: 48
+        description: >
+          The bf16 profile with the transformer computed at 18 of the 40 steps and extrapolated
+          at the others: under half the time, small differences in detail. No extra files.
+        predict_every: 3
+        components:
+          transformer: *q21_transformer
+          text_encoder: *q21_te
+          vae: *q21_vae
 
   - id: minimax-h3
     label: MiniMax-H3

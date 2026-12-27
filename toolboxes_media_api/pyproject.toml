@@ -92,12 +92,12 @@ strict_equality = true
 [[tool.mypy.overrides]]
 # Their inline types are partial (lazy modules, runtime-built pipelines); the
 # adapters' contract with them is what tests/test_real_adapters.py checks.
-module = ["torch", "torch.*", "diffusers", "diffusers.*", "transformers", "transformers.*", "accelerate.*", "safetensors", "safetensors.*", "huggingface_hub", "huggingface_hub.*", "av", "av.*", "gguf.*", "peft.*"]
+module = ["torch", "torch.*", "diffusers", "diffusers.*", "transformers", "transformers.*", "accelerate.*", "safetensors", "safetensors.*", "huggingface_hub", "huggingface_hub.*", "av", "av.*", "gguf.*", "peft.*", "triton", "triton.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
 
 [[tool.mypy.overrides]]
 # The adapters talk to libraries without usable stubs; their contract is
 # covered by tests/test_real_adapters.py instead.
-module = ["media_api.providers.qwen_image", "media_api.providers.qwen_image21", "media_api.providers.minimax_h3", "media_api.providers.loaders", "media_api.providers.quant"]
+module = ["media_api.providers.qwen_image", "media_api.providers.qwen_image21", "media_api.providers.minimax_h3", "media_api.providers.loaders", "media_api.providers.quant", "media_api.providers.strix_attention"]
 disallow_untyped_defs = false
