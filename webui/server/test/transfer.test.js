@@ -200,7 +200,7 @@ test('without netProgress the network never moves the bar', () => {
 
 test('an offset places one transfer inside a larger one', () => {
   // Two origins of a Loom package: the second starts where the first ended.
-  const meter = new TransferMeter({ total: 400, offset: 600, grandTotal: 1000, step: { index: 1, count: 2, label: 'Große Dateien laden' } })
+  const meter = new TransferMeter({ total: 400, offset: 600, grandTotal: 1000, step: { index: 1, count: 2, label: 'Downloading large files' } })
   const snap = meter.sample({ done: 200, now: 0 })
   assert.equal(snap.done, 800)
   assert.equal(snap.total, 1000)

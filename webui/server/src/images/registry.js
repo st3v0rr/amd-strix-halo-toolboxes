@@ -60,11 +60,11 @@ async function anonymousToken(repository) {
 
   const res = await timedFetch(url)
   if (res.status === 429) throw new RateLimited('Docker Hub rate limit')
-  if (!res.ok) throw new Error(`Token-Anfrage fehlgeschlagen (${res.status})`)
+  if (!res.ok) throw new Error(`Token request failed (${res.status})`)
 
   const body = await res.json()
   const token = body.token ?? body.access_token
-  if (!token) throw new Error('Docker Hub lieferte kein Token')
+  if (!token) throw new Error('Docker Hub returned no token')
   tokenCache.set(repository, { token, at: Date.now() })
   return token
 }
@@ -81,7 +81,7 @@ export async function remoteDigest(ref) {
 
   if (res.status === 429) throw new RateLimited('Docker Hub rate limit')
   if (res.status === 404) return null
-  if (!res.ok) throw new Error(`Manifest-Anfrage fehlgeschlagen (${res.status})`)
+  if (!res.ok) throw new Error(`Manifest request failed (${res.status})`)
 
   return res.headers.get('docker-content-digest')
 }
@@ -106,7 +106,7 @@ export async function fetchTags(ref) {
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
     })
     if (res.status === 429) throw new RateLimited('Docker Hub rate limit')
-    if (!res.ok) throw new Error(`Tag-Liste fehlgeschlagen (${res.status})`)
+    if (!res.ok) throw new Error(`Tag list failed (${res.status})`)
 
     const body = await res.json()
     tags.push(...(body.tags ?? []))
@@ -172,10 +172,10 @@ export async function checkTag(ref, localDigest, tags = null) {
     }
   } catch (err) {
     if (err instanceof RateLimited) {
-      log.warn(`Docker Hub rate limit erreicht bei ${ref}`)
+      log.warn(`Docker Hub rate limit reached for ${ref}`)
       return { status: 'unknown', remoteDigest: null, rateLimited: true }
     }
-    log.debug(`Update-Prüfung für ${ref} fehlgeschlagen: ${err.message}`)
+    log.debug(`Update check for ${ref} failed: ${err.message}`)
     return { status: localDigest ? 'unknown' : 'not-installed', remoteDigest: null, rateLimited: false }
   }
 }

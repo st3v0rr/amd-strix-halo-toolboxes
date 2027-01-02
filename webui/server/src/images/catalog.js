@@ -27,11 +27,11 @@ const FALLBACK_TAGS = [
 
 /** What each image does, in one style: stack and base, then its job. */
 const DESCRIPTIONS = {
-  'vulkan-radv': 'llama-server mit Vulkan (Mesa RADV) für gfx1151 (Fedora 44). LLM-Inferenz per OpenAI-kompatibler API.',
-  'rocm-10.2': 'llama-server mit ROCm 10.2 für gfx1151 (Fedora 44). LLM-Inferenz per OpenAI-kompatibler API.',
+  'vulkan-radv': 'llama-server with Vulkan (Mesa RADV) for gfx1151 (Fedora 44). LLM inference over an OpenAI-compatible API.',
+  'rocm-10.2': 'llama-server with ROCm 10.2 for gfx1151 (Fedora 44). LLM inference over an OpenAI-compatible API.',
   'media-api':
-    'Media API mit diffusers und ROCm-Torch für gfx1151 (Fedora 44). Bild- und Videogenerierung per API.',
-  loom: 'AMDs Loom (hrx-loom) mit modellspezifischen GPU-Programmen, hinter einem Caddy mit API-Key (Fedora 44). LLM-Inferenz per OpenAI-kompatibler API aus Loom-Paketen.',
+    'Media API with diffusers, transformers and ROCm torch for gfx1151 (Fedora 44). Image and video generation and speech-to-text over an HTTP API.',
+  loom: 'AMD\'s Loom (hrx-loom) with model-specific GPU programs, behind a Caddy with API key (Fedora 44). LLM inference over an OpenAI-compatible API from Loom packages.',
 }
 
 /**
@@ -55,7 +55,7 @@ export function knownTags() {
       }
     } catch (err) {
       // One unreadable directory must not hide the other's images.
-      log.warn(`${dir} nicht lesbar (${err.message}) — überspringe.`)
+      log.warn(`${dir} cannot be read (${err.message}) — skipping.`)
     }
   }
   const tags = found.length ? found : [...FALLBACK_TAGS]

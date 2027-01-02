@@ -121,10 +121,10 @@ export function modelRoutes(ctx) {
   router.post('/loom/fetch/:id/resume', async (req, res, next) => {
     try {
       const previous = ctx.jobs.get(req.params.id)
-      if (previous.type !== 'loom-fetch') throw badRequest('Dieser Job holt kein Loom-Paket.')
-      if (!previous.finished) throw conflict('Dieser Job läuft noch — er muss nicht fortgesetzt werden.')
+      if (previous.type !== 'loom-fetch') throw badRequest('This job does not download a Loom package.')
+      if (!previous.finished) throw conflict('This job is still running — it does not need to be resumed.')
       const { repo, preset = '', output } = previous.meta ?? {}
-      if (!repo || !output) throw badRequest('Zu diesem Job sind keine Angaben gespeichert. Bitte das Paket neu wählen.')
+      if (!repo || !output) throw badRequest('No parameters are stored for this job. Choose the package again.')
       const job = await startLoomFetch(ctx, { repo, preset, name: output.split('/').pop() })
       ctx.jobs.cancel(previous.id)
       res.status(202).json({ jobId: job.id, job: job.toJSON() })
@@ -160,10 +160,10 @@ export function modelRoutes(ctx) {
   router.post('/loom/convert/:id/resume', async (req, res, next) => {
     try {
       const previous = ctx.jobs.get(req.params.id)
-      if (previous.type !== 'loom-convert') throw badRequest('Dieser Job erstellt kein Loom-Paket.')
-      if (!previous.finished) throw conflict('Dieser Job läuft noch.')
+      if (previous.type !== 'loom-convert') throw badRequest('This job does not create a Loom package.')
+      if (!previous.finished) throw conflict('This job is still running.')
       const { repo, preset, source, output, verify } = previous.meta ?? {}
-      if (!repo || !source || !output) throw badRequest('Zu diesem Job sind keine Angaben gespeichert.')
+      if (!repo || !source || !output) throw badRequest('No parameters are stored for this job.')
       const job = await startLoomConvert(ctx, { repo, preset, source, name: output.split('/').pop(), verify })
       ctx.jobs.cancel(previous.id)
       res.status(202).json({ jobId: job.id, job: job.toJSON() })
@@ -204,7 +204,7 @@ export function modelRoutes(ctx) {
       const group =
         groups.find((g) => g.key === key) ??
         (projector ? { files: [projector.rel], dir: projector.dir } : null)
-      if (!group) throw notFound(`Kein Modell mit dem Schlüssel '${key}'.`)
+      if (!group) throw notFound(`No model with the key “${key}”.`)
 
       // Deleting a model out from under a running server would leave it in a
       // restart loop, so refuse unless the caller explicitly asks us to stop it.
@@ -216,7 +216,7 @@ export function modelRoutes(ctx) {
       )
       if (users.length && !force) {
         throw conflict(
-          `Die Datei wird von ${users.map((s) => `'${s.name}'`).join(', ')} verwendet.`,
+          `The file is used by ${users.map((s) => `“${s.name}”`).join(', ')}.`,
           { servers: users.map((s) => s.name) },
         )
       }
@@ -298,15 +298,15 @@ export function modelRoutes(ctx) {
     try {
       const previous = ctx.jobs.get(req.params.id)
       if (previous.type !== 'model-download') {
-        throw badRequest('Dieser Job ist kein Modell-Download.')
+        throw badRequest('This job is not a model download.')
       }
       if (!previous.finished) {
-        throw conflict('Dieser Download läuft noch — er muss nicht fortgesetzt werden.')
+        throw conflict('This download is still running — it does not need to be resumed.')
       }
       const { repo, revision = 'main', include, targetSubdir } = previous.meta ?? {}
       if (!repo || !Array.isArray(include) || include.length === 0) {
         throw badRequest(
-          'Zu diesem Job sind keine Download-Angaben gespeichert. Bitte das Modell neu auswählen.',
+          'No download parameters are stored for this job. Choose the model again.',
         )
       }
 

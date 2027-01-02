@@ -22,25 +22,25 @@ import { badRequest } from '../lib/errors.js'
  */
 export function safeResolve(root, relative, { mustExist = false } = {}) {
   if (typeof relative !== 'string' || relative.length === 0) {
-    throw badRequest('Es wurde kein Pfad angegeben.')
+    throw badRequest('No path was given.')
   }
   if (relative.includes('\0')) {
-    throw badRequest('Der Pfad enthält ein Nullbyte.')
+    throw badRequest('The path contains a null byte.')
   }
   if (relative.includes('\\')) {
-    throw badRequest('Backslashes sind im Pfad nicht erlaubt.')
+    throw badRequest('Backslashes are not allowed in the path.')
   }
   if (path.isAbsolute(relative)) {
-    throw badRequest('Der Pfad muss relativ zum Modellverzeichnis sein.')
+    throw badRequest('The path must be relative to the models directory.')
   }
   if (relative.split('/').some((segment) => segment === '..')) {
-    throw badRequest('Der Pfad darf keine ".."-Segmente enthalten.')
+    throw badRequest('The path must not contain ".." segments.')
   }
 
   const absoluteRoot = path.resolve(root)
   const resolved = path.resolve(absoluteRoot, relative)
   if (!isInside(absoluteRoot, resolved)) {
-    throw badRequest('Der Pfad liegt außerhalb des Modellverzeichnisses.')
+    throw badRequest('The path lies outside the models directory.')
   }
 
   // The syntactic check above cannot see a symlink that escapes the root, so
@@ -48,11 +48,11 @@ export function safeResolve(root, relative, { mustExist = false } = {}) {
   const realRoot = realpathOrSelf(absoluteRoot)
   const realTarget = realpathOfNearestExisting(resolved)
   if (realTarget && !isInside(realRoot, realTarget)) {
-    throw badRequest('Der Pfad verweist über einen Symlink aus dem Modellverzeichnis heraus.')
+    throw badRequest('The path leads out of the models directory through a symlink.')
   }
 
   if (mustExist && !fs.existsSync(resolved)) {
-    throw badRequest(`Datei nicht gefunden: ${relative}`)
+    throw badRequest(`File not found: ${relative}.`)
   }
 
   return resolved

@@ -41,13 +41,13 @@ test('anything that could smuggle a second clause into the rule is refused', () 
     '',
     '   ',
   ]) {
-    assert.equal(parseSource(bad), null, `${bad} muss abgelehnt werden`)
+    assert.equal(parseSource(bad), null, `${bad} must be refused`)
   }
 })
 
 test('a malformed address is refused', () => {
   for (const bad of ['10.7.7', '10.7.7.256', '10.7.7.01', '10.7.7.0/33', 'fe80::1', 'box.local']) {
-    assert.equal(parseSource(bad), null, `${bad} muss abgelehnt werden`)
+    assert.equal(parseSource(bad), null, `${bad} must be refused`)
   }
 })
 
@@ -102,7 +102,7 @@ test('a rule that does more than accept a port is not claimed', () => {
     'rule service name="ssh" accept',
     '',
   ]) {
-    assert.equal(parseRichRule(rule), null, `${rule} darf nicht übernommen werden`)
+    assert.equal(parseRichRule(rule), null, `${rule} must not be accepted`)
   }
 })
 

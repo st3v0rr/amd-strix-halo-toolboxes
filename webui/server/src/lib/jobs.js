@@ -93,7 +93,7 @@ export class JobManager extends EventEmitter {
 
   get(id) {
     const job = this.jobs.get(id)
-    if (!job) throw notFound(`Job ${id} ist unbekannt.`)
+    if (!job) throw notFound(`Job ${id} is unknown.`)
     return job
   }
 
@@ -171,7 +171,7 @@ export class JobManager extends EventEmitter {
           try {
             handler()
           } catch (err) {
-            log.warn(`Abbruchbehandlung von Job ${job.id} schlug fehl`, err)
+            log.warn(`Cancel handler of job ${job.id} failed`, err)
           }
         }
       },
@@ -186,7 +186,7 @@ export class JobManager extends EventEmitter {
       } else {
         job.status = 'failed'
         job.error = err instanceof AppError ? err.message : String(err?.message || err)
-        log.warn(`Job ${job.type} (${job.id}) fehlgeschlagen: ${job.error}`)
+        log.warn(`Job ${job.type} (${job.id}) failed: ${job.error}`)
       }
     } finally {
       job.endedAt = new Date().toISOString()
@@ -271,7 +271,7 @@ export class JobManager extends EventEmitter {
     try {
       this.persist?.(this.snapshot())
     } catch (err) {
-      log.warn('Jobs konnten nicht persistiert werden', err)
+      log.warn('Jobs could not be persisted', err)
     }
   }
 }

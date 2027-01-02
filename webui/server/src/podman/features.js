@@ -43,17 +43,17 @@ export async function resolveExtraArgs(ctx, image, { force = false, onLog } = {}
   if (!id) {
     // Image not present locally. The caller pulls first; until then fall back
     // to the spelling that cannot break a start.
-    onLog?.(`Image ${image} liegt lokal nicht vor — nutze die alte Schreibweise.`)
+    onLog?.(`Image ${image} is not present locally — using the old spelling.`)
     return { extraArgs: EXTRA_ARGS_OLD, imageId: null, cached: false, detected: false }
   }
 
   const cached = ctx.state.data.featureCache[id]
   if (cached && !force) {
-    onLog?.(`Aus dem Cache: ${cached.extraArgs}`)
+    onLog?.(`From the cache: ${cached.extraArgs}`)
     return { extraArgs: cached.extraArgs, imageId: id, cached: true, detected: true }
   }
 
-  onLog?.(`Ermittle unterstützte llama-server-Argumente aus ${image} …`)
+  onLog?.(`Detecting supported llama-server arguments from ${image}…`)
   let helpOutput = ''
   try {
     const { stdout, stderr } = await run(
@@ -63,8 +63,8 @@ export async function resolveExtraArgs(ctx, image, { force = false, onLog } = {}
     )
     helpOutput = `${stdout}\n${stderr}`
   } catch (err) {
-    log.warn(`Feature-Erkennung für ${image} fehlgeschlagen: ${err.message}`)
-    onLog?.(`Erkennung fehlgeschlagen (${err.message}) — nutze die alte Schreibweise.`)
+    log.warn(`Feature detection for ${image} failed: ${err.message}`)
+    onLog?.(`Detection failed (${err.message}) — using the old spelling.`)
   }
 
   const extraArgs = detectExtraArgs(helpOutput)

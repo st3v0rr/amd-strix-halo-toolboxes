@@ -61,11 +61,11 @@ const defaults = () => mediaConfigSchema.parse({})
 test('a key is judged by the service rules', () => {
   assert.equal(checkMediaApiKey('a'.repeat(16)), null)
   assert.match(checkMediaApiKey('short'), /16/)
-  assert.match(checkMediaApiKey('has a space in it, long enough'), /Leerzeichen/)
-  assert.match(checkMediaApiKey('replace-with-a-long-random-key'), /Platzhalter/)
-  assert.match(checkMediaApiKey('CHANGEME'), /Platzhalter/)
-  assert.match(checkMediaApiKey(''), /leer/)
-  assert.match(checkMediaSessionSecret('x'.repeat(40), 'x'.repeat(40)), /unterscheiden/)
+  assert.match(checkMediaApiKey('has a space in it, long enough'), /spaces/)
+  assert.match(checkMediaApiKey('replace-with-a-long-random-key'), /placeholder/)
+  assert.match(checkMediaApiKey('CHANGEME'), /placeholder/)
+  assert.match(checkMediaApiKey(''), /empty/)
+  assert.match(checkMediaSessionSecret('x'.repeat(40), 'x'.repeat(40)), /differ/)
   assert.match(checkMediaSessionSecret('x'.repeat(31), 'k'.repeat(20)), /32/)
   assert.equal(checkMediaSessionSecret('x'.repeat(32), 'k'.repeat(20)), null)
 })
@@ -93,7 +93,7 @@ test('the playground link comes from the settings, never carries the key, and sa
   assert.equal(mediaPlaygroundLink({ ...loop, publicUrl: 'https://media.lan' }, 'box.lan').url, 'https://media.lan/ui/')
   const lan = mediaPlaygroundLink({ ...loop, bindAddress: '0.0.0.0' }, 'box.lan')
   assert.equal(lan.url, 'http://box.lan:8000/ui/')
-  assert.match(lan.note, /Unverschlüsselt/)
+  assert.match(lan.note, /Unencrypted/)
   assert.equal(mediaPlaygroundLink({ ...loop, bindAddress: '10.0.0.5' }, 'box.lan').url, 'http://10.0.0.5:8000/ui/')
   assert.equal(mediaPlaygroundLink({ ...loop, bindAddress: '0.0.0.0' }, '::1').url, 'http://[::1]:8000/ui/')
 })
@@ -118,7 +118,7 @@ test('warnings name the risky choices and stay quiet for the defaults', () => {
   }).map((w) => w.text)
   // Publishing on the network is a normal choice here, not a warning.
   assert.equal(texts.length, 3)
-  assert.ok(!texts.some((t) => /unverschlüsselt/.test(t)))
+  assert.ok(!texts.some((t) => /unencrypted/i.test(t)))
   assert.ok(texts.some((t) => /HTTPS/.test(t)))
 })
 
@@ -293,13 +293,13 @@ test('the removal document is parsed only in the known shape, and failures say w
   }
   assert.deepEqual(parseRemoval(0, `noise\n${JSON.stringify(doc)}\n`, ''), doc)
   assert.equal(parseRemoval(0, '{"version": 2}', '').code, 'bad_removal')
-  assert.equal(parseRemoval(0, 'kein json', '').code, 'bad_removal')
+  assert.equal(parseRemoval(0, 'not json', '').code, 'bad_removal')
   const refused = parseRemoval(1, '{"event": "error", "message": "Unknown model \'x\'."}', '')
   assert.equal(refused.status, 502)
   assert.match(refused.message, /Unknown model 'x'/)
   const old = parseRemoval(2, '', "media-api-models: error: argument command: invalid choice: 'remove'")
   assert.equal(old.status, 424)
-  assert.match(old.message, /neu/)
+  assert.match(old.message, /again/)
 })
 
 /* --------------------------------- labels --------------------------------- */
@@ -346,10 +346,10 @@ test('settings saved with the old rootful switch load without it', () => {
 test('directories that would expose the box are refused', () => {
   const home = os.homedir()
   for (const bad of ['relative/dir', '/tmp/a:b', '/tmp/a,b', home, '/', path.dirname(home), path.join(home, '.ssh', 'x'), '/etc/media']) {
-    assert.throws(() => checkMediaDir('Das Datenverzeichnis', bad), { status: 400 }, bad)
+    assert.throws(() => checkMediaDir('The data directory', bad), { status: 400 }, bad)
   }
   const safe = tmp('shx-normalize-')
-  assert.equal(checkMediaDir('Das Datenverzeichnis', path.join(safe, 'x', '..', 'data')), path.join(safe, 'data'))
+  assert.equal(checkMediaDir('The data directory', path.join(safe, 'x', '..', 'data')), path.join(safe, 'data'))
 })
 
 function fakeCtx(overrides = {}) {
@@ -369,7 +369,7 @@ test('downloads by the service need a writable tree, and the trees must not nest
     modelsDir: ctx.settings.mediaModelsDir,
     dataDir: ctx.media.data.dataDir,
   })
-  assert.throws(() => checkMediaConfig(ctx, { ...ctx.media.data, allowDownloads: true }), /beschreibbaren/)
+  assert.throws(() => checkMediaConfig(ctx, { ...ctx.media.data, allowDownloads: true }), /writable/)
   assert.throws(
     () => checkMediaConfig(ctx, { ...ctx.media.data, dataDir: path.join(ctx.settings.mediaModelsDir, 'out') }),
     /ineinander/,
@@ -415,7 +415,7 @@ test('the start choices are checked together with the stored settings, and check
   assert.deepEqual(ctx.media.data, before, 'resolving stores nothing')
   assert.throws(() => resolveMediaConfig(ctx, { bindAddress: 'box.lan' }), /bindAddress/)
   assert.throws(() => resolveMediaConfig(ctx, { port: 80 }), /port/)
-  assert.throws(() => resolveMediaConfig(ctx, { image: 'docker.io/evil/x:latest' }), /Media-API-Image/)
+  assert.throws(() => resolveMediaConfig(ctx, { image: 'docker.io/evil/x:latest' }), /Media API image/)
 })
 
 test("the service's own home may hold its directories, root's included — its credential stores never", () => {
@@ -425,11 +425,11 @@ test("the service's own home may hold its directories, root's included — its c
     // The rootful appliance: the web interface runs as root, $HOME is /root,
     // and the defaults put the model tree and the data there.
     process.env.HOME = '/root'
-    assert.equal(checkMediaDir('Das Datenverzeichnis', '/root/media-api-data'), path.join(rootHome, 'media-api-data'))
-    assert.equal(checkMediaDir('Das Datenverzeichnis', '/root/media-api-data/jobs/2026'), path.join(rootHome, 'media-api-data/jobs/2026'))
-    assert.equal(checkMediaDir('Das Modellverzeichnis', '/root/media-api-models'), path.join(rootHome, 'media-api-models'))
-    assert.equal(checkMediaDir('Das Modellverzeichnis', '/root/media-api-models/diffusers/qwen'), path.join(rootHome, 'media-api-models/diffusers/qwen'))
-    assert.equal(checkMediaDir('Das Modellverzeichnis', '/root/comfy-models'), path.join(rootHome, 'comfy-models'))
+    assert.equal(checkMediaDir('The data directory', '/root/media-api-data'), path.join(rootHome, 'media-api-data'))
+    assert.equal(checkMediaDir('The data directory', '/root/media-api-data/jobs/2026'), path.join(rootHome, 'media-api-data/jobs/2026'))
+    assert.equal(checkMediaDir('The models directory', '/root/media-api-models'), path.join(rootHome, 'media-api-models'))
+    assert.equal(checkMediaDir('The models directory', '/root/media-api-models/diffusers/qwen'), path.join(rootHome, 'media-api-models/diffusers/qwen'))
+    assert.equal(checkMediaDir('The models directory', '/root/comfy-models'), path.join(rootHome, 'comfy-models'))
     for (const bad of [
       '/root',
       '/',
@@ -440,7 +440,7 @@ test("the service's own home may hold its directories, root's included — its c
       '/root/.config/strix-halo-webui',
       '/root/.local/share/containers/storage',
     ]) {
-      assert.throws(() => checkMediaDir('Das Datenverzeichnis', bad), { status: 400 }, bad)
+      assert.throws(() => checkMediaDir('The data directory', bad), { status: 400 }, bad)
     }
   } finally {
     if (home === undefined) delete process.env.HOME
@@ -480,7 +480,7 @@ test('secrets are 0600 files in a 0700 directory, reported by fingerprint only',
   assert.notEqual(secrets.rotate('apiKey').apiKey.fingerprint, before)
   assert.equal(redact(`old=${key}`), `old=${key}`, 'a replaced key is forgotten by the redactor')
   assert.throws(() => secrets.setApiKey('changeme'), { status: 400 })
-  assert.throws(() => secrets.setApiKey(fs.readFileSync(secrets.paths().sessionSecret, 'utf8').trim()), /Sitzungsgeheimnis/)
+  assert.throws(() => secrets.setApiKey(fs.readFileSync(secrets.paths().sessionSecret, 'utf8').trim()), /session secret/)
   secrets.setApiKey('my-own-client-key-0123456789')
   assert.equal(secrets.apiKey(), 'my-own-client-key-0123456789')
   assert.equal(secrets.ensure().apiKey.configured, true, 'an acceptable existing key is kept')
@@ -572,10 +572,10 @@ test('a media port bound to loopback says a firewall rule would not help', () =>
   const loopback = describeRole({ role: ROLE.media, name: 'm', bindAddress: '127.0.0.1' })
   assert.equal(loopback.kind, 'media')
   assert.equal(loopback.loopbackOnly, true)
-  assert.match(loopback.detail, /bewirkt nichts/)
+  assert.match(loopback.detail, /has no effect/)
   const exposed = describeRole({ role: ROLE.media, name: 'm', bindAddress: '0.0.0.0' })
   assert.equal(exposed.loopbackOnly, false)
-  assert.match(exposed.detail, /API-Schlüssel/)
+  assert.match(exposed.detail, /API key/)
 })
 
 test('the media image is in the catalog as its own kind', () => {
@@ -591,8 +591,8 @@ test('a link of anyone but root is refused wherever it sits in the path', () => 
   const root = tmp('shx-links-')
   fs.mkdirSync(path.join(root, 'real', 'deep'), { recursive: true })
   fs.symlinkSync(path.join(root, 'real'), path.join(root, 'link'))
-  assert.throws(() => checkMediaDir('X', path.join(root, 'link')), /symbolischer Link/)
-  assert.throws(() => checkMediaDir('X', path.join(root, 'link', 'deep', 'not-yet')), /symbolischer Link/)
+  assert.throws(() => checkMediaDir('X', path.join(root, 'link')), /symbolic link/)
+  assert.throws(() => checkMediaDir('X', path.join(root, 'link', 'deep', 'not-yet')), /symbolic link/)
   // Where it leads matters too: a link into ~/.ssh is refused either way.
   fs.symlinkSync(path.join(os.homedir(), '.ssh'), path.join(root, 'ssh'))
   assert.throws(() => checkMediaDir('X', path.join(root, 'ssh')), { status: 400 })
@@ -737,18 +737,18 @@ test('a bind source replaced after the check is refused before start', () => {
   assert.throws(() => verifyMediaMounts([{ Source: '/elsewhere', Destination: '/models' }], [pin]), { status: 409 })
   fs.renameSync(dir, `${dir}.old`)
   fs.mkdirSync(dir)
-  assert.throws(() => verifyMediaMounts(mounts, [pin]), /ersetzt/)
+  assert.throws(() => verifyMediaMounts(mounts, [pin]), /was replaced/)
 })
 
 test('every group/world-writable path component is refused, including sticky and own-group directories', () => {
   const shared = path.join(tmp('shx-perm-'), 'shared')
   fs.mkdirSync(shared)
   fs.chmodSync(shared, 0o777)
-  assert.throws(() => checkMediaDir('X', path.join(shared, 'data')), /andere schreiben/)
+  assert.throws(() => checkMediaDir('X', path.join(shared, 'data')), /others may write/)
   fs.chmodSync(shared, 0o1777)
-  assert.throws(() => checkMediaDir('X', path.join(shared, 'data')), /andere schreiben/)
+  assert.throws(() => checkMediaDir('X', path.join(shared, 'data')), /others may write/)
   fs.chmodSync(shared, 0o775)
-  assert.throws(() => checkMediaDir('X', path.join(shared, 'data')), /andere schreiben/)
+  assert.throws(() => checkMediaDir('X', path.join(shared, 'data')), /others may write/)
   fs.chmodSync(shared, 0o755)
   assert.equal(checkMediaDir('X', path.join(shared, 'data')), path.join(fs.realpathSync(shared), 'data'))
 })

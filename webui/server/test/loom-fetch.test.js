@@ -66,7 +66,7 @@ test('loom-fetch progress lines become phase, percent and file count', () => {
 test('loom-fetch events: a phase runs by files, a new phase starts from zero', () => {
   const p = new LoomFetchProgress()
   p.push({ phase: 'verify', path: 'parameter/a.gguf', completed_bytes: 0, total_bytes: 1000, completed_files: 0, total_files: 4 })
-  assert.equal(p.snapshot().label, 'prüft Prüfsummen')
+  assert.equal(p.snapshot().label, 'is verifying checksums')
   assert.equal(p.snapshot().pct, 0)
   // One file done, two half way: (1 + 0.5 + 0.5) / 4.
   p.push({ phase: 'verify', path: 'parameter/a.gguf', completed_bytes: 1000, total_bytes: 1000, completed_files: 1, total_files: 4 })
@@ -131,7 +131,7 @@ test('only loom-fun repositories, plain package names', () => {
   for (const bad of ['someone/x-loom', 'loom-fun/../x', 'loom-fun/a b', 'loom-fun']) assert.throws(() => checkLoomRepo(bad), /loom-fun/)
   assert.equal(defaultPackageName(PKG), 'Qwen-Qwen4-35B-A3B')
   assert.equal(checkPackageName('Qwen4-Q6'), 'Qwen4-Q6')
-  for (const bad of ['../x', 'a/b', '.hidden', 'x.', '']) assert.throws(() => checkPackageName(bad), /Paketname/)
+  for (const bad of ['../x', 'a/b', '.hidden', 'x.', '']) assert.throws(() => checkPackageName(bad), /package name/)
 })
 
 test('the fetch container gets the tree writable, its origins and scratch below it, and no more', () => {
@@ -159,7 +159,7 @@ test('the fetch container gets the tree writable, its origins and scratch below 
     '--origin=checkpoint=/workspace/models/Qwen4-35B-A3B-GGUF',
     '--origin=model=/workspace/models/.loom-fetch/j/model',
   ]) {
-    assert.ok(argv.includes(expected), `${expected} fehlt in ${argv.join(' ')}`)
+    assert.ok(argv.includes(expected), `${expected} missing from ${argv.join(' ')}`)
   }
   assert.ok(!argv.some((a) => /--device|seccomp/.test(a)), 'no GPU for a download')
   const planArgv = buildLoomPlanArgv({ image: 'img', repo: PKG })
@@ -192,10 +192,10 @@ test('a package in use is not deleted; an unused one is, and only it', () => {
   const ctx = { settings: { modelsDir: root }, jobs: { list: () => [] } }
   assert.throws(
     () => deleteLoomPackage(ctx, 'loom/Qwen4', [{ name: 'q', engine: 'loom', modelPath: 'loom/Qwen4' }]),
-    /benutzt/,
+    /is used by/,
   )
   assert.ok(fs.existsSync(pkg))
-  assert.throws(() => deleteLoomPackage(ctx, 'Plain-GGUF', []), /Kein Loom-Paket/)
+  assert.throws(() => deleteLoomPackage(ctx, 'Plain-GGUF', []), /No Loom package/)
   assert.deepEqual(deleteLoomPackage(ctx, 'loom/Qwen4', [{ name: 'l', engine: 'llama', modelPath: 'loom/Qwen4' }]), { removed: 'loom/Qwen4' })
   assert.ok(!fs.existsSync(pkg))
   assert.ok(fs.existsSync(path.join(root, 'Plain-GGUF', 'plain-Q4_K_M.gguf')))

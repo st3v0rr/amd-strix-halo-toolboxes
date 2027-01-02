@@ -79,7 +79,7 @@ test('a firewall that refuses us is reported as unpermitted, not as broken', asy
   const status = await firewallStatus()
   assert.equal(status.available, true)
   assert.equal(status.permitted, false)
-  assert.match(status.reason, /nicht als root/)
+  assert.match(status.reason, /not run as root/)
 })
 
 test('a stopped daemon is a state of its own', async () => {
@@ -87,14 +87,14 @@ test('a stopped daemon is a state of its own', async () => {
   const status = await firewallStatus()
   assert.equal(status.available, true)
   assert.equal(status.running, false)
-  assert.match(status.reason, /läuft aber nicht/)
+  assert.match(status.reason, /installed but not running/)
 })
 
 test('no firewall-cmd at all means no firewalld', async () => {
   process.env.SHX_FIREWALL_CMD_BIN = path.join(os.tmpdir(), 'shx-no-such-firewall-cmd')
   const status = await firewallStatus()
   assert.equal(status.available, false)
-  assert.match(status.reason, /nicht gefunden/)
+  assert.match(status.reason, /not found/)
 })
 
 /* -------------------------------- changes --------------------------------- */
@@ -128,19 +128,19 @@ test('a port outside the allowed range is refused before firewalld sees it', asy
   withFirewall('running', { zone: 'public', runtime: [], permanent: [] })
   // Below 1024 is the range rootless podman cannot bind anyway, and 22 is the
   // one nobody should be able to touch from a web page.
-  await assert.rejects(() => openPort(22), /außerhalb/)
-  await assert.rejects(() => openPort(70000), /außerhalb/)
-  await assert.rejects(() => openPort(11434, 'icmp'), /Protokoll/)
+  await assert.rejects(() => openPort(22), /is outside/)
+  await assert.rejects(() => openPort(70000), /is outside/)
+  await assert.rejects(() => openPort(11434, 'icmp'), /protocol/)
 })
 
 test('a firewall that refuses us refuses changes too, with the reason', async () => {
   withFirewall('denied')
-  await assert.rejects(() => openPort(11434), /nicht als root/)
+  await assert.rejects(() => openPort(11434), /not run as root/)
 })
 
 test('changes are refused while the daemon is stopped', async () => {
   withFirewall('stopped')
-  await assert.rejects(() => openPort(11434), /läuft aber nicht/)
+  await assert.rejects(() => openPort(11434), /installed but not running/)
 })
 
 /* ------------------------------- rich rules ------------------------------- */
@@ -199,14 +199,14 @@ test('a rule the app cannot fully describe is refused rather than removed', asyn
     permanentRules: [COCKPIT_RULE],
   })
 
-  await assert.rejects(() => removeRichRule({ raw: COCKPIT_RULE }), /nicht vollständig versteht/)
+  await assert.rejects(() => removeRichRule({ raw: COCKPIT_RULE }), /does not fully understand/)
 })
 
 test('a source that is not an address is refused before firewalld sees it', async () => {
   withFirewall('running', { zone: 'public', runtime: [], permanent: [] })
   await assert.rejects(
     () => addRichRule({ port: 50052, source: '10.7.7.0/24" accept log' }),
-    /keine IPv4-Adresse/,
+    /neither an IPv4 address/,
   )
-  await assert.rejects(() => addRichRule({ port: 22, source: '10.7.7.0/24' }), /nicht zulässig/)
+  await assert.rejects(() => addRichRule({ port: 22, source: '10.7.7.0/24' }), /is not allowed/)
 })

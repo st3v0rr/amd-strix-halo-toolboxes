@@ -57,9 +57,9 @@ test('a package check takes its one preset, wants a choice among several, and re
   assert.deepEqual(checkLoomPackage(root, 'loom/one').rel, 'loom/one')
   assert.equal(checkLoomPackage(root, 'loom/one/model.json').rel, 'loom/one')
   assert.equal(checkLoomPackage(root, 'loom/two', 'chat-1m').preset, 'chat-1m')
-  assert.throws(() => checkLoomPackage(root, 'loom/two'), /mehrere Presets/)
-  assert.throws(() => checkLoomPackage(root, 'loom/one', 'nope'), /kein Preset 'nope'/)
-  assert.throws(() => checkLoomPackage(root, 'loom/missing'), /Kein Loom-Paket/)
+  assert.throws(() => checkLoomPackage(root, 'loom/two'), /several presets/)
+  assert.throws(() => checkLoomPackage(root, 'loom/one', 'nope'), /no preset “nope”/)
+  assert.throws(() => checkLoomPackage(root, 'loom/missing'), /No Loom package/)
   assert.throws(() => checkLoomPackage(root, '../outside'), /\.\./)
 })
 

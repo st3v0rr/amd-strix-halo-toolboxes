@@ -16,9 +16,9 @@ export class AppError extends Error {
 }
 
 export const badRequest = (msg, details) => new AppError(400, 'bad_request', msg, details)
-export const unauthorized = (msg = 'Nicht angemeldet.') => new AppError(401, 'unauthorized', msg)
-export const forbidden = (msg = 'Nicht erlaubt.') => new AppError(403, 'forbidden', msg)
-export const notFound = (msg = 'Nicht gefunden.') => new AppError(404, 'not_found', msg)
+export const unauthorized = (msg = 'Not signed in.') => new AppError(401, 'unauthorized', msg)
+export const forbidden = (msg = 'Not allowed.') => new AppError(403, 'forbidden', msg)
+export const notFound = (msg = 'Not found.') => new AppError(404, 'not_found', msg)
 export const conflict = (msg, details) => new AppError(409, 'conflict', msg, details)
 export const failedDependency = (msg, details) =>
   new AppError(424, 'failed_dependency', msg, details)

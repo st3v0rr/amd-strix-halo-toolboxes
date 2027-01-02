@@ -44,21 +44,21 @@ export function originGuard(req, res, next) {
   if (bearerFrom(req)) return next()
 
   if (req.get(CSRF_HEADER) !== CSRF_VALUE) {
-    return next(forbidden('Fehlender oder falscher X-Requested-With-Header.'))
+    return next(forbidden('Missing or wrong X-Requested-With header.'))
   }
 
   const origin = req.get('origin') || req.get('referer')
   if (!origin) {
-    return next(forbidden('Anfrage ohne Origin-Header wird abgelehnt.'))
+    return next(forbidden('A request without an Origin header is refused.'))
   }
   let originHost
   try {
     originHost = new URL(origin).host
   } catch {
-    return next(forbidden('Origin-Header ist unlesbar.'))
+    return next(forbidden('The Origin header cannot be read.'))
   }
   if (originHost !== req.get('host')) {
-    return next(forbidden('Origin stimmt nicht mit dem Host überein.'))
+    return next(forbidden('The origin does not match the host.'))
   }
   return next()
 }
@@ -77,7 +77,7 @@ export function requireAuth(getConfig) {
     const bearer = bearerFrom(req)
     if (bearer) {
       if (!verifyApiToken(bearer, config.apiToken?.hash)) {
-        return next(unauthorized('Der API-Token ist ungültig oder wurde widerrufen.'))
+        return next(unauthorized('The MCP token is invalid or was revoked.'))
       }
       req.user = { username: config.username, via: 'token' }
       return next()
@@ -92,14 +92,14 @@ export function requireAuth(getConfig) {
     // actually end other sessions.
     if ((payload.iat ?? 0) < (config.credentialsChangedAt ?? 0)) {
       res.clearCookie(AUTH_COOKIE, { ...cookieOptions(req), maxAge: undefined })
-      return next(unauthorized('Die Zugangsdaten wurden geändert. Bitte neu anmelden.'))
+      return next(unauthorized('The credentials were changed. Sign in again.'))
     }
 
     // The username lives in the token's subject, so a rename would otherwise
     // leave stale sessions claiming the old name.
     if (payload.sub !== config.username) {
       res.clearCookie(AUTH_COOKIE, { ...cookieOptions(req), maxAge: undefined })
-      return next(unauthorized('Der Benutzername wurde geändert. Bitte neu anmelden.'))
+      return next(unauthorized('The username was changed. Sign in again.'))
     }
 
     req.user = { username: payload.sub, expiresAt: payload.exp, via: 'session' }
@@ -123,7 +123,7 @@ export function requireAuth(getConfig) {
  */
 export function requireSession(req, res, next) {
   if (req.user?.via !== 'session') {
-    return next(forbidden('Das geht nur mit einer angemeldeten Browser-Sitzung, nicht per API-Token.'))
+    return next(forbidden('This requires a signed-in browser session, not an MCP token.'))
   }
   return next()
 }
@@ -153,7 +153,7 @@ export function makeLoginLimiter() {
     limit: 5,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
-    message: { error: { code: 'rate_limited', message: 'Zu viele Anmeldeversuche. Bitte später erneut versuchen.' } },
+    message: { error: { code: 'rate_limited', message: 'Too many sign-in attempts. Try again later.' } },
   })
 
   return {

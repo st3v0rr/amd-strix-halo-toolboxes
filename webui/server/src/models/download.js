@@ -82,10 +82,10 @@ export async function startDownload(ctx, { repo, revision = 'main', include, tar
   const hf = await which('hf', ['--version'])
   if (!hf.available) {
     throw failedDependency(
-      'Die Hugging-Face-CLI (hf) wurde nicht gefunden. Falls sie installiert ist, liegt sie ' +
-        'vermutlich in einem Verzeichnis, das der Dienst nicht durchsucht — trage den vollen ' +
-        'Pfad als SHX_HF_BIN in ~/.config/strix-halo-webui/env ein und starte den Dienst neu ' +
-        '(hf findest du mit "command -v hf"). Andernfalls installieren mit: ' +
+      'The Hugging Face CLI (hf) was not found. If it is installed, it probably lives ' +
+        'in a directory the service does not search — enter the full ' +
+        'path as SHX_HF_BIN in ~/.config/strix-halo-webui/env and restart the service ' +
+        '("command -v hf" finds hf). Otherwise install it with: ' +
         'pipx install "huggingface_hub[cli]"',
     )
   }
@@ -94,7 +94,7 @@ export async function startDownload(ctx, { repo, revision = 'main', include, tar
   const listing = await listGgufFiles(repo, token, revision)
   const selected = listing.files.filter((f) => include.includes(f.path))
   if (selected.length === 0) {
-    throw badRequest('Keine der ausgewählten Dateien existiert in diesem Repository.')
+    throw badRequest('None of the selected files exists in this repository.')
   }
 
   // Default target mirrors the existing layout: <modelsDir>/<repo-name>/…
@@ -114,7 +114,7 @@ export async function startDownload(ctx, { repo, revision = 'main', include, tar
     )
   if (running) {
     throw conflict(
-      `Für ${repo} läuft bereits ein Download. Warte ihn ab oder brich ihn unter "Llama.cpp-Modelle" ab.`,
+      `A download for ${repo} is already running. Wait for it or cancel it under “llama.cpp models”.`,
       { jobId: running.id },
     )
   }
@@ -126,7 +126,7 @@ export async function startDownload(ctx, { repo, revision = 'main', include, tar
   const disk = await diskUsage(ctx.settings.modelsDir)
   if (disk.freeBytes != null && missingBytes > disk.freeBytes) {
     throw failedDependency(
-      `Zu wenig Platz: benötigt werden ${fmt(missingBytes)}, frei sind ${fmt(disk.freeBytes)}.`,
+      `Not enough space: ${fmt(missingBytes)} needed, ${fmt(disk.freeBytes)} free.`,
     )
   }
 
@@ -178,7 +178,7 @@ export function runDownload(ctx, { setProgress, appendLog, setMessage, onCancel,
 
     let ended = false
     appendLog(`hf download ${repo} → ${targetDir}`)
-    setMessage('Download läuft …')
+    setMessage('Download running…')
 
     const child = stream('hf', argv, {
       env,
@@ -196,7 +196,7 @@ export function runDownload(ctx, { setProgress, appendLog, setMessage, onCancel,
         if (signal.aborted) {
           // Partials are left on disk on purpose: rerunning the same command
           // resumes them.
-          appendLog('Abgebrochen. Teilweise geladene Dateien bleiben für einen Neustart liegen.')
+          appendLog('Cancelled. Partly downloaded files stay for a resume.')
           resolve({ cancelled: true })
           return
         }
@@ -207,8 +207,8 @@ export function runDownload(ctx, { setProgress, appendLog, setMessage, onCancel,
           setProgress({ ...meter.snapshot(), rate: null, eta: 0 })
           appendLog(
             cliProgress.xet
-              ? 'Download abgeschlossen (Xet-Storage: Teile kamen aus dem lokalen Cache).'
-              : 'Download abgeschlossen.',
+              ? 'Download complete (Xet storage: parts came from the local cache).'
+              : 'Download complete.',
           )
           resolve({ repo, targetDir, totalBytes })
         } else {
@@ -216,7 +216,7 @@ export function runDownload(ctx, { setProgress, appendLog, setMessage, onCancel,
             new AppError(
               502,
               'download_failed',
-              `hf download endete mit Code ${code}${sig ? ` (${sig})` : ''}. Details stehen im Job-Log.`,
+              `hf download ended with code ${code}${sig ? ` (${sig})` : ''}. Details are in the job log.`,
             ),
           )
         }
@@ -226,7 +226,7 @@ export function runDownload(ctx, { setProgress, appendLog, setMessage, onCancel,
     child.on('error', (err) => {
       ended = true
       clearInterval(timer)
-      reject(new AppError(500, 'download_failed', `hf konnte nicht gestartet werden: ${err.message}`))
+      reject(new AppError(500, 'download_failed', `hf could not be started: ${err.message}`))
     })
 
     onCancel(() => {
@@ -234,7 +234,7 @@ export function runDownload(ctx, { setProgress, appendLog, setMessage, onCancel,
         // Negative pid targets the process group created by detached:true.
         process.kill(-child.pid, 'SIGINT')
       } catch (err) {
-        log.warn(`Download konnte nicht abgebrochen werden: ${err.message}`)
+        log.warn(`Download could not be cancelled: ${err.message}`)
         child.kill('SIGKILL')
       }
     })
@@ -257,7 +257,7 @@ export function runDownload(ctx, { setProgress, appendLog, setMessage, onCancel,
         meter.sample({ done: Math.max(onDisk, cliProgress.doneBytes), net: await readNet() })
         if (!signal.aborted && !ended) setProgress(meter.snapshot())
       } catch (err) {
-        log.debug(`Download-Fortschritt nicht messbar: ${err.message}`)
+        log.debug(`Download progress cannot be measured: ${err.message}`)
       } finally {
         sampling = false
       }

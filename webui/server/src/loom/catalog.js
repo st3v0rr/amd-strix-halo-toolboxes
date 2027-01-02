@@ -28,7 +28,7 @@ async function cached(key, load) {
 
 export function checkLoomRepo(repo) {
   if (typeof repo !== 'string' || !REPO_RE.test(repo)) {
-    throw badRequest(`Nur Loom-Pakete von ${LOOM_PUBLISHER} auf Hugging Face sind erlaubt (z. B. ${LOOM_PUBLISHER}/Qwen-Qwen4-35B-A3B-loom).`)
+    throw badRequest(`Only Loom packages from ${LOOM_PUBLISHER} on Hugging Face are allowed (e.g. ${LOOM_PUBLISHER}/Qwen-Qwen4-35B-A3B-loom).`)
   }
   return repo
 }

@@ -91,7 +91,7 @@ export function parseLayout(buf) {
   }
 
   need(24)
-  if (buf.toString('latin1', 0, 4) !== 'GGUF') throw new Error('keine GGUF-Datei')
+  if (buf.toString('latin1', 0, 4) !== 'GGUF') throw new Error('not a GGUF file')
   o = 4
   u32() // version
   const tensorCount = u64()
@@ -109,7 +109,7 @@ export function parseLayout(buf) {
     for (let d = 0; d < nd; d++) dims.push(u64())
     const type = u32()
     const offset = u64()
-    if (!BLOCK[type]) throw new Error(`unbekannter Tensortyp ${type} bei ${name}`)
+    if (!BLOCK[type]) throw new Error(`unknown tensor type ${type} at ${name}`)
     const elements = dims.reduce((a, b) => a * b, 1)
     const [bytes, per] = BLOCK[type]
     while (dims.length > 1 && dims[dims.length - 1] === 1) dims.pop()

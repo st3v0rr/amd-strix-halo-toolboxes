@@ -41,8 +41,8 @@ class LogSession {
       },
     })
     this.child.on('error', (err) => {
-      log.warn(`Log-Stream für ${this.name} fehlgeschlagen: ${err.message}`)
-      this.#push(`[webui] Log-Stream konnte nicht geöffnet werden: ${err.message}`)
+      log.warn(`Log stream for ${this.name} failed: ${err.message}`)
+      this.#push(`[webui] Log stream could not be opened: ${err.message}`)
       this.child = null
       this.exited = true
       this.#broadcast('closed', { code: -1 })

@@ -123,8 +123,8 @@ export const RPC_PORT = 50052
  * an existing rule would look like a stray.
  */
 export const STANDARD_SERVICE_PORTS = /** @type {const} */ ([
-  { port: RPC_PORT, kind: 'rpc', purpose: 'RPC-Worker (Standardport)' },
-  { port: MEDIA_PORT, kind: 'media', purpose: 'Media API (Standardport)' },
+  { port: RPC_PORT, kind: 'rpc', purpose: 'RPC worker (default port)' },
+  { port: MEDIA_PORT, kind: 'media', purpose: 'Media API (default port)' },
 ])
 
 /**

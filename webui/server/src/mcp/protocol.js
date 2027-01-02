@@ -74,11 +74,11 @@ export function createMcpHandler({ tools, serverInfo, instructions, onError = ()
 
     async 'tools/call'(params, api) {
       const tool = byName.get(params?.name)
-      if (!tool) throw rpcError(RPC.invalidParams, `Unbekanntes Tool: ${params?.name}`)
+      if (!tool) throw rpcError(RPC.invalidParams, `Unknown tool: ${params?.name}.`)
 
       const args = params.arguments ?? {}
       if (typeof args !== 'object' || Array.isArray(args)) {
-        throw rpcError(RPC.invalidParams, 'arguments muss ein Objekt sein.')
+        throw rpcError(RPC.invalidParams, 'arguments must be an object.')
       }
       // Required fields are checked here because several of them end up in a
       // URL path, where a missing one would read as "undefined" and produce a
@@ -87,7 +87,7 @@ export function createMcpHandler({ tools, serverInfo, instructions, onError = ()
         (key) => args[key] === undefined || args[key] === null || args[key] === '',
       )
       if (missing.length) {
-        return toolFailure(`Pflichtangabe fehlt: ${missing.join(', ')}`)
+        return toolFailure(`Required argument missing: ${missing.join(', ')}.`)
       }
 
       try {
@@ -97,22 +97,22 @@ export function createMcpHandler({ tools, serverInfo, instructions, onError = ()
         // port conflict, a model still in use — not a protocol fault. Only
         // errors from our own code are logged as such.
         if (err instanceof ToolError) return toolFailure(describe(err))
-        onError(`MCP-Tool ${tool.name} fehlgeschlagen`, err)
-        return toolFailure(`Interner Fehler: ${err.message}`)
+        onError(`MCP tool ${tool.name} failed`, err)
+        return toolFailure(`Internal error: ${err.message}`)
       }
     },
   }
 
   return async function handle(message, api) {
     if (!message || typeof message !== 'object' || Array.isArray(message)) {
-      return errorResponse(null, RPC.invalidRequest, 'Erwartet wird eine JSON-RPC-Nachricht.')
+      return errorResponse(null, RPC.invalidRequest, 'Expected a JSON-RPC message.')
     }
     const { jsonrpc, id, method, params } = message
     const isNotification = id === undefined
     if (jsonrpc !== '2.0' || typeof method !== 'string') {
       // A response from the client (to a request we never send) lands here
       // too; there is nothing to answer.
-      return isNotification ? null : errorResponse(id, RPC.invalidRequest, 'Ungültige Anfrage.')
+      return isNotification ? null : errorResponse(id, RPC.invalidRequest, 'Invalid request.')
     }
 
     // notifications/initialized, notifications/cancelled and friends: nothing
@@ -120,14 +120,14 @@ export function createMcpHandler({ tools, serverInfo, instructions, onError = ()
     if (isNotification) return null
 
     const fn = methods[method]
-    if (!fn) return errorResponse(id, RPC.methodNotFound, `Unbekannte Methode: ${method}`)
+    if (!fn) return errorResponse(id, RPC.methodNotFound, `Unknown method: ${method}.`)
 
     try {
       return { jsonrpc: '2.0', id, result: await fn(params, api) }
     } catch (err) {
       if (err.rpcCode) return errorResponse(id, err.rpcCode, err.message)
-      onError(`MCP-Methode ${method} fehlgeschlagen`, err)
-      return errorResponse(id, RPC.internalError, 'Interner Fehler.')
+      onError(`MCP method ${method} failed`, err)
+      return errorResponse(id, RPC.internalError, 'Internal error.')
     }
   }
 }
@@ -154,7 +154,7 @@ function toolFailure(text) {
 }
 
 function describe(err) {
-  const head = err.status ? `Fehler ${err.status}${err.code ? ` (${err.code})` : ''}: ` : 'Fehler: '
+  const head = err.status ? `Error ${err.status}${err.code ? ` (${err.code})` : ''}: ` : 'Error: '
   // Validation details are zod issue lists — noise next to the message, which
   // already names the offending field. Everything else (the servers holding a
   // model, the probed RPC peers) is what the model needs to decide next.
@@ -165,5 +165,5 @@ function describe(err) {
 
 function clip(text) {
   if (text.length <= MAX_TEXT) return text
-  return `${text.slice(0, MAX_TEXT)}\n… (gekürzt, ${text.length - MAX_TEXT} Zeichen ausgelassen)`
+  return `${text.slice(0, MAX_TEXT)}\n… (truncated, ${text.length - MAX_TEXT} characters omitted)`
 }

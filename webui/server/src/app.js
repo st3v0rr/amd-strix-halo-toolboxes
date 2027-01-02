@@ -57,7 +57,7 @@ export function createApp(ctx) {
   // fallback would answer with index.html, and they would choke on it.
   app.use('/.well-known', (req, res) => {
     res.status(404).json({
-      error: { code: 'not_found', message: 'Kein OAuth — der MCP-Endpunkt nimmt einen API-Token.' },
+      error: { code: 'not_found', message: 'No OAuth — the MCP endpoint takes an MCP token.' },
     })
   })
   app.use(express.json({ limit: '256kb' }))
@@ -93,7 +93,7 @@ export function createApp(ctx) {
       res
         .status(503)
         .type('text/plain; charset=utf-8')
-        .send('Das Frontend ist noch nicht gebaut. Führe "npm run build" in webui/ aus.')
+        .send('The frontend is not built yet. Run "npm run build" in webui/.')
     })
   }
 

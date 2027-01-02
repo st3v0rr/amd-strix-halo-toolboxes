@@ -13,7 +13,7 @@ const { bindAddress, port } = ctx.settings
 
 if (!ctx.config.data.jwtSecret) {
   log.error(
-    'Kein JWT-Secret konfiguriert. Führe webui/install.sh aus — der Dienst startet ohne Secret nicht.',
+    'No JWT secret configured. Run webui/install.sh — the service does not start without a secret.',
   )
   process.exit(1)
 }
@@ -21,9 +21,9 @@ if (!ctx.config.data.jwtSecret) {
 const server = app.listen(port, bindAddress, () => {
   // The MCP tools call the REST API over this address.
   ctx.selfUrl = loopbackUrl(server.address())
-  log.info(`Strix Halo WebUI lauscht auf http://${bindAddress}:${port}${isMock() ? ' (Mock-Modus)' : ''}`)
+  log.info(`Strix Halo WebUI listening on http://${bindAddress}:${port}${isMock() ? ' (mock mode)' : ''}`)
   if (!ctx.config.data.passwordHash) {
-    log.warn('Es ist noch kein Passwort gesetzt — eine Anmeldung ist derzeit nicht möglich.')
+    log.warn('No password is set yet — signing in is not possible at the moment.')
   }
   startUpdateScheduler(ctx)
   scheduleReconcile(ctx)
@@ -31,9 +31,9 @@ const server = app.listen(port, bindAddress, () => {
 
 server.on('error', (err) => {
   if (err.code === 'EADDRINUSE') {
-    log.error(`Port ${port} ist bereits belegt. Ändere ihn in den Einstellungen oder beende den anderen Dienst.`)
+    log.error(`Port ${port} is already in use. Change it in the settings or stop the other service.`)
   } else {
-    log.error('Server konnte nicht starten', err)
+    log.error('Server could not start', err)
   }
   process.exit(1)
 })
@@ -44,13 +44,13 @@ let shuttingDown = false
 async function shutdown(signal) {
   if (shuttingDown) return
   shuttingDown = true
-  log.info(`${signal} empfangen, fahre herunter …`)
+  log.info(`${signal} received, shutting down…`)
   server.close()
   server.closeAllConnections?.()
   try {
     await Promise.all([ctx.config.flush(), ctx.profiles.flush(), ctx.state.flush(), ctx.media.flush()])
   } catch (err) {
-    log.warn('Konfiguration konnte beim Herunterfahren nicht geschrieben werden', err)
+    log.warn('Configuration could not be written during shutdown', err)
   }
   process.exit(0)
 }
@@ -59,10 +59,10 @@ process.on('SIGTERM', () => shutdown('SIGTERM'))
 process.on('SIGINT', () => shutdown('SIGINT'))
 
 process.on('unhandledRejection', (err) => {
-  log.error('Unbehandelte Promise-Ablehnung', err instanceof Error ? err : new Error(String(err)))
+  log.error('Unhandled promise rejection', err instanceof Error ? err : new Error(String(err)))
 })
 process.on('uncaughtException', (err) => {
-  log.error('Unbehandelte Ausnahme', err)
+  log.error('Uncaught exception', err)
   // systemd restarts us; carrying on with corrupt state would be worse.
   process.exit(1)
 })

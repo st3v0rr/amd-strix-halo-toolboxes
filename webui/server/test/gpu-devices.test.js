@@ -26,17 +26,17 @@ test('healthy KFD and DRI numeric identities pass; Linux extended dev_t is decod
 test('reverse-resolved NVMe source and stale same-path OCI numbers are refused', () => {
   const wrong = info()
   wrong.HostConfig.Devices[0].PathOnHost = '/dev/ng0n1'
-  assert.throws(() => verifyGpuDevices(wrong, options), /falscher Hostpfad/)
-  assert.throws(() => verifyGpuDevices(info(), { ...options, read: () => JSON.stringify({ linux: { devices: nodes.map((d) => ({ ...d, major: 235 })) } }) }), /Gerätenummer/)
+  assert.throws(() => verifyGpuDevices(wrong, options), /wrong host path/)
+  assert.throws(() => verifyGpuDevices(info(), { ...options, read: () => JSON.stringify({ linux: { devices: nodes.map((d) => ({ ...d, major: 235 })) } }) }), /device number/)
 })
 
 test('missing inspect, mappings, OCI and host nodes fail closed; GPU-free mock is exempt', () => {
   for (const value of [null, {}, { HostConfig: { Devices: [] } }]) {
-    assert.throws(() => verifyGpuDevices(value, options), /neu anlegen/)
+    assert.throws(() => verifyGpuDevices(value, options), /Create the container again/)
   }
-  assert.throws(() => verifyGpuDevices(info(), { ...options, read: () => { throw new Error('unreadable') } }), /nicht lesbar/)
-  assert.throws(() => verifyGpuDevices(info(), { ...options, stat: () => { throw new Error('missing') } }), /Hostgerät fehlt/)
-  assert.throws(() => verifyGpuDevices(info(), { ...options, stat: () => ({ isCharacterDevice: () => false }) }), /Zeichengerät/)
+  assert.throws(() => verifyGpuDevices(info(), { ...options, read: () => { throw new Error('unreadable') } }), /not readable/)
+  assert.throws(() => verifyGpuDevices(info(), { ...options, stat: () => { throw new Error('missing') } }), /host device missing/)
+  assert.throws(() => verifyGpuDevices(info(), { ...options, stat: () => ({ isCharacterDevice: () => false }) }), /not a character device/)
   verifyGpuDevices({ HostConfig: { Devices: [] } }, { required: false })
 })
 
@@ -114,24 +114,24 @@ test('all roles healthy start/restart/autostart and stale lifecycle rejection be
       return originalRead(p, opts)
     })
     try {
-      await assert.rejects(startServer(context, 'gpu'), /Gerätenummer/)
+      await assert.rejects(startServer(context, 'gpu'), /device number/)
       assert.deepEqual(mutations(), [])
     } finally {
       changed.mock.restore()
     }
     for (const role of [ROLE.server, ROLE.rpc, ROLE.media]) {
       seed(role, true)
-      await assert.rejects(startServer({}, 'gpu'), /neu anlegen/)
+      await assert.rejects(startServer({}, 'gpu'), /Create the container again/)
       assert.deepEqual(mutations(), [])
       seed(role, true, true)
-      await assert.rejects(restartServer({}, 'gpu'), /neu anlegen/)
+      await assert.rejects(restartServer({}, 'gpu'), /Create the container again/)
       assert.deepEqual(mutations(), [])
       const ctx = { profiles: { data: { profiles: role === ROLE.media ? [] : [{ name: 'gpu', autostart: true }] } },
         media: { data: { name: 'gpu', autostart: role === ROLE.media } } }
       seed(role, true)
       const result = await reconcile(ctx, { stagger: 0 })
       assert.equal(result.failed.length, 1)
-      assert.match(result.failed[0].error, /neu anlegen/)
+      assert.match(result.failed[0].error, /Create the container again/)
       assert.deepEqual(mutations(), [])
     }
   } finally {

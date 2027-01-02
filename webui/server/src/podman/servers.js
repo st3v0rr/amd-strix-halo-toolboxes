@@ -86,7 +86,7 @@ export function findPortConflict(containers, port, ignoreName) {
     const taken = (entry.Ports ?? []).some(
       (p) => Number(p.host_port) === Number(port) && (p.protocol ?? 'tcp') === 'tcp',
     )
-    if (taken) return name ?? entry.Id?.slice(0, 12) ?? 'unbekannt'
+    if (taken) return name ?? entry.Id?.slice(0, 12) ?? 'unknown'
   }
   return null
 }
@@ -102,10 +102,10 @@ function replacedContainerHoldsPort(containers, port, ignoreName) {
 /** Shape a `podman ps` entry into what the UI needs. */
 export function describeContainer(entry) {
   const labels = parseLabels(entry.Labels ?? {})
-  const name = (entry.Names ?? [])[0] ?? entry.Id?.slice(0, 12) ?? 'unbekannt'
+  const name = (entry.Names ?? [])[0] ?? entry.Id?.slice(0, 12) ?? 'unknown'
   // Each role publishes a different container port — 50052 for a worker, 8000
   // for the media API, 11434 for llama-server. Looking for the wrong one would
-  // silently report "kein Port" for that whole role.
+  // silently report "no port" for that whole role.
   const innerPort =
     labels.role === ROLE.rpc ? RPC_PORT : labels.role === ROLE.media ? MEDIA_PORT : CONTAINER_PORT
   const published = (entry.Ports ?? []).find((p) => p.container_port === innerPort)
@@ -130,7 +130,7 @@ export async function listServers() {
 export async function getServer(name) {
   const servers = await listServers()
   const server = servers.find((s) => s.name === name)
-  if (!server) throw notFound(`Kein verwalteter Server namens '${name}'.`)
+  if (!server) throw notFound(`No managed server named “${name}”.`)
   return server
 }
 
@@ -257,7 +257,7 @@ export function portInUse(port) {
     }
     server.once('error', (err) => {
       if (err.code === 'EADDRINUSE') done('EADDRINUSE')
-      else if (err.code === 'EACCES') done('keine Berechtigung')
+      else if (err.code === 'EACCES') done('permission denied')
       else done(null)
     })
     server.once('listening', () => done(null))
@@ -282,25 +282,25 @@ async function validateCommon(ctx, spec, { ignoreName } = {}) {
 
   if (!NAME_RE.test(spec.name ?? '')) {
     throw badRequest(
-      'Ungültiger Containername. Erlaubt sind Buchstaben, Ziffern, Punkt, Unterstrich und Bindestrich (max. 63 Zeichen).',
+      'Invalid container name. Allowed are letters, digits, dot, underscore and hyphen (at most 63 characters).',
     )
   }
 
   const port = Number(spec.port)
   if (!Number.isInteger(port) || port < PORT_MIN || port > PORT_MAX) {
-    throw badRequest(`Der Port muss zwischen ${PORT_MIN} und ${PORT_MAX} liegen.`)
+    throw badRequest(`The port must be between ${PORT_MIN} and ${PORT_MAX}.`)
   }
 
   if (!settings.allowCustomImages && !spec.image.startsWith(`${IMAGE_REPO}:`)) {
     throw badRequest(
-      `Nur Images aus ${IMAGE_REPO} sind erlaubt. Beliebige Images lassen sich in den Einstellungen freischalten.`,
+      `Only images from ${IMAGE_REPO} are allowed. Arbitrary images can be enabled in the settings.`,
     )
   }
 
   const all = await listAll()
   const blocker = findPortConflict(all, port, ignoreName)
   if (blocker) {
-    throw conflict(`Port ${port} ist bereits vom laufenden Container '${blocker}' belegt.`)
+    throw conflict(`Port ${port} is already in use by the running container “${blocker}”. Choose another host port.`)
   }
 
   // Containers are not the only thing that can hold a port. Probing catches a
@@ -310,7 +310,7 @@ async function validateCommon(ctx, spec, { ignoreName } = {}) {
     const occupant = await portInUse(port)
     if (occupant) {
       throw conflict(
-        `Port ${port} ist bereits belegt (${occupant}), aber von keinem Container. Beende den Prozess oder wähle einen anderen Port.`,
+        `Port ${port} is already in use (${occupant}), but not by a container. Stop that process or choose another host port.`,
       )
     }
   }
@@ -336,7 +336,7 @@ export async function validateSpec(ctx, spec, { ignoreName } = {}) {
   const hostPath = hostModelPath(settings.modelsDir, rel)
   if (!fs.existsSync(hostPath)) {
     throw failedDependency(
-      `Modell nicht gefunden: ${hostPath}. Ohne die Datei würde der Container in einer stillen Neustart-Schleife landen.`,
+      `Model file not found: ${hostPath}. Without it the container would end up in a silent restart loop.`,
     )
   }
 
@@ -350,7 +350,7 @@ export async function validateSpec(ctx, spec, { ignoreName } = {}) {
     safeResolve(settings.modelsDir, mmprojRel)
     const mmprojHostPath = hostModelPath(settings.modelsDir, mmprojRel)
     if (!fs.existsSync(mmprojHostPath)) {
-      throw failedDependency(`Projektor nicht gefunden: ${mmprojHostPath}.`)
+      throw failedDependency(`Vision projector not found: ${mmprojHostPath}.`)
     }
   }
 
@@ -368,28 +368,28 @@ export async function validateSpec(ctx, spec, { ignoreName } = {}) {
       layers = await mtpLayers(hostPath)
     } catch (err) {
       throw badRequest(
-        `MTP ohne Draft-Modell: die Metadaten von ${rel} sind nicht lesbar (${err.message}). ` +
-          'Bitte ein Draft-Modell wählen.',
+        `MTP without a draft model: the metadata of ${rel} cannot be read (${err.message}). ` +
+          'Choose a draft model.',
       )
     }
     if (layers < 1) {
       throw badRequest(
-        `${rel} hat keinen eingebauten MTP-Kopf. Für 'draft-mtp' bitte den MTP-Kopf als ` +
-          'Draft-Modell wählen (bei Qwen3.8-Flash-Next im Unterordner MTP/).',
+        `${rel} has no built-in MTP head. For “draft-mtp”, choose the MTP head as ` +
+          'draft model (for Qwen3.8-Flash-Next in the subfolder MTP/).',
       )
     }
   } else if (spec.specType) {
     if (!spec.specDraftModel) {
       throw badRequest(
-        `Für '${spec.specType}' fehlt das Draft-Modell. Ohne es liefe der Server ohne ` +
-          'Beschleunigung und ohne Fehlermeldung.',
+        `“${spec.specType}” needs a draft model. Without one the server would run without ` +
+          'any speed-up and without an error message.',
       )
     }
     specDraftRel = normalizeModelPath(spec.specDraftModel)
     safeResolve(settings.modelsDir, specDraftRel)
     const draftHostPath = hostModelPath(settings.modelsDir, specDraftRel)
     if (!fs.existsSync(draftHostPath)) {
-      throw failedDependency(`Draft-Modell nicht gefunden: ${draftHostPath}.`)
+      throw failedDependency(`Draft model not found: ${draftHostPath}.`)
     }
   }
 
@@ -412,7 +412,7 @@ export function tcpReachable(host, port, timeoutMs = 2000) {
     }
     socket.setTimeout(timeoutMs)
     socket.once('connect', () => done({ reachable: true }))
-    socket.once('timeout', () => done({ reachable: false, reason: 'Zeitüberschreitung' }))
+    socket.once('timeout', () => done({ reachable: false, reason: 'Timed out' }))
     socket.once('error', (err) => done({ reachable: false, reason: err.code || err.message }))
     socket.connect(port, host)
   })
@@ -423,7 +423,7 @@ export async function probeRpcPeers(peers, timeoutMs = 2000) {
   return Promise.all(
     peers.map(async (peer) => {
       const parsed = parseRpcPeer(peer)
-      if (!parsed) return { peer, reachable: false, reason: 'Ungültige Adresse' }
+      if (!parsed) return { peer, reachable: false, reason: 'Invalid address' }
       const result = await tcpReachable(parsed.host, parsed.port, timeoutMs)
       return { peer, ...result }
     }),
@@ -440,13 +440,13 @@ function checkImageEngine(image, engine) {
   const kind = kindOfRef(image)
   if (!kind) return
   if (engine === ENGINE.loom && kind !== 'loom') {
-    throw badRequest(`${image} ist kein Loom-Image. Für Loom das Image ${IMAGE_REPO}:loom wählen.`)
+    throw badRequest(`${image} is not a Loom image. For Loom, choose the image ${IMAGE_REPO}:loom.`)
   }
   if (engine !== ENGINE.loom && kind !== 'llama') {
     throw badRequest(
       kind === 'loom'
-        ? `${image} ist das Loom-Image. Für einen Loom-Server die Engine „Loom“ wählen.`
-        : `${image} ist kein llama-server-Image.`,
+        ? `${image} is the Loom image. For a Loom server, choose the engine “Loom”.`
+        : `${image} is not a llama-server image.`,
     )
   }
 }
@@ -465,7 +465,7 @@ export async function createServer(ctx, spec, { replace = false, onLog = () => {
   const exists = await containerExists(spec.name)
   if (exists && !replace) {
     throw conflict(
-      `Ein Container namens '${spec.name}' existiert bereits.`,
+      `A container named “${spec.name}” already exists.`,
       { existing: spec.name },
     )
   }
@@ -480,20 +480,20 @@ export async function createServer(ctx, spec, { replace = false, onLog = () => {
   // everywhere else.
   const { peers: rpcPeers, invalid } = normalizeRpcPeers(spec.rpcPeers ?? [])
   if (invalid.length) {
-    throw badRequest(`Ungültige RPC-Adresse: ${invalid.join(', ')}. Erwartet wird host:port.`)
+    throw badRequest(`Invalid RPC address: ${invalid.join(', ')}. Expected host:port.`)
   }
   if (rpcPeers.length) {
-    onLog(`Prüfe ${rpcPeers.length} RPC-Knoten …`)
+    onLog(`Checking ${rpcPeers.length} RPC nodes…`)
     const probes = await probeRpcPeers(rpcPeers)
     const dead = probes.filter((p) => !p.reachable)
     if (dead.length) {
       throw failedDependency(
-        `RPC-Knoten nicht erreichbar: ${dead.map((d) => `${d.peer} (${d.reason})`).join(', ')}. ` +
-          'Starte dort den RPC-Worker, bevor du den Cluster hochfährst.',
+        `RPC node not reachable: ${dead.map((d) => `${d.peer} (${d.reason})`).join(', ')}. ` +
+          'Start the RPC worker there before bringing up the cluster.',
         { peers: probes },
       )
     }
-    onLog(`Alle ${rpcPeers.length} RPC-Knoten erreichbar.`)
+    onLog(`All ${rpcPeers.length} RPC nodes reachable.`)
   }
 
   if (exists) {
@@ -510,7 +510,7 @@ export async function createServer(ctx, spec, { replace = false, onLog = () => {
     const detected = await resolveExtraArgs(ctx, spec.image, { onLog })
     extraArgs = detected.extraArgs
   } else {
-    onLog(`Nutze vorgegebene Zusatzargumente: ${extraArgs}`)
+    onLog(`Using the given extra arguments: ${extraArgs}`)
   }
 
   const apiKey = spec.apiKey || generateApiKey()
@@ -552,9 +552,9 @@ export async function createServer(ctx, spec, { replace = false, onLog = () => {
     labels,
   })
 
-  onLog(`Starte ${spec.name} (${spec.image}) auf Port ${spec.port} …`)
+  onLog(`Starting ${spec.name} (${spec.image}) on port ${spec.port}…`)
   const id = await runContainer(argv)
-  log.info(`Server '${spec.name}' gestartet (${id.slice(0, 12)})`)
+  log.info(`Server “${spec.name}” started (${id.slice(0, 12)}).`)
 
   return {
     name: spec.name,
@@ -590,7 +590,7 @@ export async function createLoomServer(ctx, spec, { replace = false, onLog = () 
   checkImageEngine(spec.image, ENGINE.loom)
   const exists = await containerExists(spec.name)
   if (exists && !replace) {
-    throw conflict(`Ein Container namens '${spec.name}' existiert bereits.`, { existing: spec.name })
+    throw conflict(`A container named “${spec.name}” already exists.`, { existing: spec.name })
   }
   await validateCommon(ctx, spec, { ignoreName: exists ? spec.name : undefined })
   const pkg = checkLoomPackage(settings.modelsDir, spec.modelPath, spec.loomPreset ?? '')
@@ -598,7 +598,7 @@ export async function createLoomServer(ctx, spec, { replace = false, onLog = () 
   // `podman run` would pull a missing image inside the request; the images
   // page does that with progress.
   if (!(await imageId(spec.image))) {
-    throw failedDependency(`Das Image ${spec.image} liegt nicht lokal vor. Lade es zuerst unter „Images“.`)
+    throw failedDependency(`The image ${spec.image} is not present locally. Pull it first under “Images”.`)
   }
 
   if (exists) {
@@ -633,7 +633,7 @@ export async function createLoomServer(ctx, spec, { replace = false, onLog = () 
     labels,
   })
 
-  onLog(`Starte Loom-Server ${spec.name} (${pkg.id}) auf Port ${spec.port} …`)
+  onLog(`Starting Loom server ${spec.name} (${pkg.id}) on port ${spec.port}…`)
   let id
   try {
     id = await runContainer(argv)
@@ -641,7 +641,7 @@ export async function createLoomServer(ctx, spec, { replace = false, onLog = () 
     if (!(await containerExists(spec.name))) removeLoomKey(spec.name)
     throw err
   }
-  log.info(`Loom-Server '${spec.name}' gestartet (${id.slice(0, 12)})`)
+  log.info(`Loom server “${spec.name}” started (${id.slice(0, 12)}).`)
 
   return {
     name: spec.name,
@@ -665,7 +665,7 @@ export async function createLoomServer(ctx, spec, { replace = false, onLog = () 
 export async function createRpcWorker(ctx, spec, { replace = false, onLog = () => {} } = {}) {
   const exists = await containerExists(spec.name)
   if (exists && !replace) {
-    throw conflict(`Ein Container namens '${spec.name}' existiert bereits.`, {
+    throw conflict(`A container named “${spec.name}” already exists.`, {
       existing: spec.name,
     })
   }
@@ -689,9 +689,9 @@ export async function createRpcWorker(ctx, spec, { replace = false, onLog = () =
     labels,
   })
 
-  onLog(`Starte RPC-Worker ${spec.name} (${spec.image}) auf Port ${spec.port} …`)
+  onLog(`Starting RPC worker ${spec.name} (${spec.image}) on port ${spec.port}…`)
   const id = await runContainer(argv)
-  log.info(`RPC-Worker '${spec.name}' gestartet (${id.slice(0, 12)})`)
+  log.info(`RPC worker “${spec.name}” started (${id.slice(0, 12)}).`)
 
   return { name: spec.name, id, role: ROLE.rpc, port: spec.port }
 }
@@ -723,9 +723,9 @@ export async function createMediaServer(
     // Masked in any log line from here on, even if the start fails early.
     registerSecret(apiKey)
     const problem = checkMediaApiKey(apiKey)
-    if (problem) throw badRequest(`Dieser Schlüssel wäre für die Media API ungültig: ${problem}`)
+    if (problem) throw badRequest(`This key would be invalid for the Media API: ${problem}`)
   }
-  if (mediaStarts.has(ctx)) throw conflict('Die Media API wird bereits angelegt. Bitte warte, bis der Start beendet ist.')
+  if (mediaStarts.has(ctx)) throw conflict('The Media API is already being created. Wait until that start has finished.')
   mediaStarts.add(ctx)
   let candidate = null
   let secrets = null
@@ -736,23 +736,23 @@ export async function createMediaServer(
     const managedMedia = (await listServers()).find((server) => server.role === ROLE.media)
     if (managedMedia) {
       throw conflict(
-        `Auf dieser Box existiert bereits die Media API '${managedMedia.name}'. Entferne sie ausdrücklich, bevor du eine neue anlegst.`,
+        `The Media API “${managedMedia.name}” already exists on this box. Remove it explicitly before creating a new one.`,
         { existing: managedMedia.name, removalRequired: true },
       )
     }
     if (replace) {
-      throw conflict('Die Media API wird nicht im laufenden Betrieb ersetzt. Entferne den vorhandenen Container zuerst.')
+      throw conflict('The Media API is not replaced while running. Remove the existing container first.')
     }
     const exists = await containerExists(config.name)
     if (exists) {
-      throw conflict(`Ein Container namens '${config.name}' existiert bereits.`, { existing: config.name })
+      throw conflict(`A container named “${config.name}” already exists.`, { existing: config.name })
     }
     await validateCommon(ctx, { name: config.name, port: config.port, image: config.image })
 
   // `podman run` would pull a missing image itself — tens of gigabytes inside
   // a request with a two-minute timeout. The images page does that properly.
   if (!(await imageId(config.image))) {
-    throw failedDependency(`Das Image ${config.image} liegt nicht lokal vor. Lade es zuerst unter „Images“.`)
+    throw failedDependency(`The image ${config.image} is not present locally. Pull it first under “Images”.`)
   }
 
   secrets = ctx.mediaSecrets.checkpoint()
@@ -767,28 +767,28 @@ export async function createMediaServer(
   // spec mounts — a directory swapped for a link since the first check fails
   // here instead of being mounted.
   const pins = [
-    { ...pinMediaDir('Das Modellverzeichnis', mediaModelsDir(ctx, config), 0o755), destination: MEDIA_CONTAINER_MODELS_DIR },
-    { ...pinMediaDir('Das Datenverzeichnis', config.dataDir, 0o700), destination: MEDIA_CONTAINER_DATA_DIR },
+    { ...pinMediaDir('The models directory', mediaModelsDir(ctx, config), 0o755), destination: MEDIA_CONTAINER_MODELS_DIR },
+    { ...pinMediaDir('The data directory', config.dataDir, 0o700), destination: MEDIA_CONTAINER_DATA_DIR },
   ]
   const [modelsDir, dataDir] = pins.map((p) => p.path)
   const spec = mediaSpec(ctx, config)
   if (spec.modelsDir !== modelsDir || spec.dataDir !== dataDir) {
-    throw conflict('Ein Verzeichnis hat sich beim Anlegen verändert. Bitte erneut versuchen.')
+    throw conflict('A directory changed while the container was being created. Try again.')
   }
 
   const labels = buildMediaLabels(spec)
   const argv = buildMediaRunArgv({ ...spec, labels })
-  onLog(`Starte Media API ${config.name} (${config.image}) auf ${config.bindAddress}:${config.port} …`)
+  onLog(`Starting Media API ${config.name} (${config.image}) on ${config.bindAddress}:${config.port}…`)
   const verify = (mounts) => verifyMediaMounts(mounts, pins)
   candidate = await createVerified(argv, verify)
   await startVerifiedContainer(candidate, verify)
   const running = await inspectContainer(candidate)
   if (!running?.State?.Running) {
-    throw failedDependency('Die Media API wurde angelegt, läuft nach dem Start aber nicht.')
+    throw failedDependency('The Media API was created but is not running after the start.')
   }
   if (persist) await persist()
   secrets.commit()
-  log.info(`Media API '${config.name}' gestartet (${candidate.slice(0, 12)})`)
+  log.info(`Media API “${config.name}” started (${candidate.slice(0, 12)}).`)
 
   return {
     name: config.name,
@@ -833,7 +833,7 @@ async function guardStart(ctx, server) {
     const mount = (info?.Mounts ?? []).find((m) => m.Destination === LOOM_SECRET_MOUNT)
     if (!mount?.Source || !fs.existsSync(mount.Source)) {
       throw failedDependency(
-        `Der API-Key von '${server.name}' fehlt (${mount?.Source ?? loomKeyPath(server.name)}). Den Server neu anlegen, dann bekommt er einen neuen.`,
+        `The API key of “${server.name}” is missing (${mount?.Source ?? loomKeyPath(server.name)}). Create the server again to get a new one.`,
       )
     }
   }
@@ -843,12 +843,12 @@ async function guardStart(ctx, server) {
   // enabled and stopped after the policy was tightened.
   assertMediaImageAllowed(ctx, server.image)
   const wanted = [
-    ['Das Modellverzeichnis', MEDIA_CONTAINER_MODELS_DIR, 0o755],
-    ['Das Datenverzeichnis', MEDIA_CONTAINER_DATA_DIR, 0o700],
+    ['The models directory', MEDIA_CONTAINER_MODELS_DIR, 0o755],
+    ['The data directory', MEDIA_CONTAINER_DATA_DIR, 0o700],
   ]
   const pins = wanted.map(([label, destination, mode]) => {
     const mount = (info?.Mounts ?? []).find((m) => m.Destination === destination)
-    if (!mount?.Source) throw conflict(`${label}: der Container hat keinen Mount für ${destination}.`)
+    if (!mount?.Source) throw conflict(`${label}: the container has no mount for ${destination}.`)
     return { ...pinMediaDir(label, mount.Source, mode), destination }
   })
   return (mounts, current) => {
@@ -896,7 +896,7 @@ export async function deleteServer(name) {
 export async function serverHealth(name) {
   const server = await getServer(name)
   if (!server.running) return { reachable: false, state: server.state }
-  if (!server.hostPort) return { reachable: false, reason: 'Kein veröffentlichter Port.' }
+  if (!server.hostPort) return { reachable: false, reason: 'No published port.' }
 
   // An RPC worker speaks a binary protocol — there is no /health to ask. That
   // the port accepts a connection is the whole signal available.
@@ -917,7 +917,7 @@ export async function serverHealth(name) {
       })
       return { reachable: res.ok, status: res.status, role: ROLE.media }
     } catch (err) {
-      return { reachable: false, reason: err.name === 'AbortError' ? 'Zeitüberschreitung' : err.message, role: ROLE.media }
+      return { reachable: false, reason: err.name === 'AbortError' ? 'Timed out' : err.message, role: ROLE.media }
     } finally {
       clearTimeout(timer)
     }
@@ -946,11 +946,11 @@ export async function serverHealth(name) {
     // refused connection from a running container means "still loading" —
     // what a llama-server says with a 503.
     if (server.engine === ENGINE.loom && err.cause?.code === 'ECONNREFUSED') {
-      return { reachable: false, loading: true, reason: 'Modell wird geladen', peers }
+      return { reachable: false, loading: true, reason: 'Model is loading', peers }
     }
     return {
       reachable: false,
-      reason: err.name === 'AbortError' ? 'Zeitüberschreitung' : err.message,
+      reason: err.name === 'AbortError' ? 'Timed out' : err.message,
       peers,
     }
   } finally {

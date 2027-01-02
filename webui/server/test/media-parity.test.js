@@ -105,7 +105,7 @@ test('every flag of the documented hardened command is in ours', () => {
   const built = ours()
   const have = new Set(built.pairs.map(key))
   for (const pair of documented.pairs) {
-    assert.ok(have.has(key(pair)), `README verlangt "${key(pair)}", der Builder setzt es nicht`)
+    assert.ok(have.has(key(pair)), `README requires "${key(pair)}", the builder does not set it`)
   }
   assert.equal(built.image, documented.image, 'same image by default')
 })

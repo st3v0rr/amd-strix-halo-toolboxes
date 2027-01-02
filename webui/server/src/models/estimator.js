@@ -92,7 +92,7 @@ export async function estimateVram(absPath, { contexts = [], overhead = 2.0 } = 
   try {
     mtime = (await fsp.stat(absPath)).mtimeMs.toString()
   } catch {
-    throw failedDependency(`Modelldatei nicht lesbar: ${absPath}`)
+    throw failedDependency(`Model file cannot be read: ${absPath}`)
   }
 
   const key = `${absPath}|${mtime}|${contexts.join(',')}|${overhead}`
@@ -110,13 +110,13 @@ export async function estimateVram(absPath, { contexts = [], overhead = 2.0 } = 
   if (code !== 0) {
     const detail = (stderr || stdout).trim().split('\n').slice(-2).join(' ')
     throw failedDependency(
-      `Der VRAM-Schätzer konnte das Modell nicht lesen${detail ? `: ${detail}` : '.'}`,
+      `The VRAM estimator could not read the model${detail ? `: ${detail}` : '.'}`,
     )
   }
 
   const parsed = parseEstimate(stdout)
   if (!parsed.rows.length) {
-    log.warn(`VRAM-Schätzer lieferte keine auswertbare Tabelle für ${absPath}`)
+    log.warn(`VRAM estimator returned no usable table for ${absPath}`)
   }
   // Warnings about missing shards go to stderr and are worth surfacing.
   parsed.warning = stderr.trim() || null

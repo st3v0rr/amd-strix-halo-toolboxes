@@ -27,10 +27,10 @@ export function mediaStartForm(config) {
  */
 export function mediaStartErrors(form) {
   const errors = {}
-  if (!NAME_RE.test(form.name.trim())) errors.name = 'Buchstaben, Ziffern, Punkt, Unterstrich, Bindestrich.'
+  if (!NAME_RE.test(form.name.trim())) errors.name = 'Letters, digits, dot, underscore and hyphen only.'
   const port = Number(form.port)
   if (!Number.isInteger(port) || port < PORT_MIN || port > PORT_MAX) {
-    errors.port = `Zwischen ${PORT_MIN} und ${PORT_MAX}.`
+    errors.port = `Between ${PORT_MIN} and ${PORT_MAX}.`
   }
   if (form.apiKey) {
     const problem = checkMediaApiKey(form.apiKey)
@@ -46,7 +46,7 @@ export function mediaStartErrors(form) {
  * refused start leaves the previous key in place. Autostart is not part of
  * a start — like a profile's, it is set on the detail page.
  *
- * "Im Netzwerk erreichbar" means every interface — unless the stored settings
+ * "Reachable from the network" means every interface — unless the stored settings
  * already name one specific address (set through the API), which then stays.
  */
 export function mediaStartBody(form, config) {

@@ -89,8 +89,8 @@ test('another architecture\'s key does not count', async () => {
 })
 
 test('a file that is not GGUF, or ends early, is refused', async () => {
-  await assert.rejects(readGgufMetadata(write(Buffer.from('not a model at all'))), /Keine GGUF-Datei/)
+  await assert.rejects(readGgufMetadata(write(Buffer.from('not a model at all'))), /Not a GGUF file/)
   const full = gguf([kv.string('general.architecture', 'qwen4exp'), kv.u32('qwen4exp.nextn_predict_layers', 1)])
-  await assert.rejects(readGgufMetadata(write(full.subarray(0, full.length - 3))), /endet mitten/)
-  await assert.rejects(readGgufMetadata(write(gguf([], { version: 1 }))), /Version 1/)
+  await assert.rejects(readGgufMetadata(write(full.subarray(0, full.length - 3))), /ends in the middle/)
+  await assert.rejects(readGgufMetadata(write(gguf([], { version: 1 }))), /version 1/)
 })

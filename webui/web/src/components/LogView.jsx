@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { useEventStream } from '../api/sse.js'
+import { connectionState } from './status.js'
+import { Section, StateBadge } from './ui.jsx'
 
 const MAX_LINES = 2000
 
 /**
- * Live container log.
+ * A server's live log, as a card of its own.
  *
- * Auto-scroll only while the user is already at the bottom — otherwise reading
+ * Auto-scroll only while the view is already at the bottom — otherwise reading
  * back through a stack trace becomes impossible as new lines arrive.
  */
 export function LogView({ name }) {
@@ -24,7 +26,7 @@ export function LogView({ name }) {
   }, [])
 
   const onClosed = useCallback(() => {
-    setLines((prev) => [...prev, '[webui] Der Log-Stream wurde beendet.'])
+    setLines((prev) => [...prev, '[webui] The log stream ended.'])
   }, [])
 
   const state = useEventStream(name ? `/servers/${encodeURIComponent(name)}/logs/events` : null, {
@@ -44,13 +46,11 @@ export function LogView({ name }) {
   }
 
   return (
-    <div className="stack-sm">
-      <div className="row-between">
-        <h2>Logs</h2>
-        <div className="row">
-          <span className={`badge ${state === 'open' ? 'badge-ok' : 'badge-warn'}`}>
-            {state === 'open' ? 'live' : state === 'reconnecting' ? 'verbindet neu' : state}
-          </span>
+    <Section
+      title="Logs"
+      actions={
+        <>
+          <StateBadge state={connectionState(state)} />
           {!pinned ? (
             <button
               type="button"
@@ -60,18 +60,19 @@ export function LogView({ name }) {
                 if (boxRef.current) boxRef.current.scrollTop = boxRef.current.scrollHeight
               }}
             >
-              Ans Ende springen
+              Jump to end
             </button>
           ) : null}
+          {/* Only empties this view; the container's log stays as it is. */}
           <button type="button" className="btn btn-sm" onClick={() => setLines([])}>
-            Leeren
+            Clear view
           </button>
-        </div>
-      </div>
-
+        </>
+      }
+    >
       <pre className="logbox" ref={boxRef} onScroll={onScroll}>
-        {lines.length ? lines.join('\n') : 'Noch keine Ausgabe.'}
+        {lines.length ? lines.join('\n') : 'No output yet.'}
       </pre>
-    </div>
+    </Section>
   )
 }

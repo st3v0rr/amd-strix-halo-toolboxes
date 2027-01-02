@@ -1,3 +1,6 @@
+import fs from 'node:fs'
+import path from 'node:path'
+
 import { repoRoot } from '../config/paths.js'
 import { failedDependency } from '../lib/errors.js'
 import { run } from '../lib/exec.js'
@@ -8,8 +11,24 @@ import { run } from '../lib/exec.js'
  */
 const FIELD = String.fromCharCode(0x1f)
 
-async function git(args, opts = {}) {
-  return run('git', ['-C', repoRoot, ...args], { allowFailure: true, ...opts })
+async function git(args, opts = {}, root = repoRoot) {
+  return run('git', ['-C', root, ...args], { allowFailure: true, ...opts })
+}
+
+/**
+ * When the remote was last fetched — by "Check for updates" or by hand — as
+ * the mtime of FETCH_HEAD, or null if the repository was never fetched.
+ * `--git-path` resolves it for worktrees too.
+ */
+export async function lastFetchAt(root = repoRoot) {
+  const result = await git(['rev-parse', '--git-path', 'FETCH_HEAD'], {}, root)
+  if (result.code !== 0) return null
+  const file = path.resolve(root, result.stdout.trim())
+  try {
+    return fs.statSync(file).mtime.toISOString()
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -23,7 +42,7 @@ export async function updateStatus({ fetch = false } = {}) {
   const upstream = await git(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'])
   if (upstream.code !== 0) {
     throw failedDependency(
-      'Der aktuelle Branch hat keinen Upstream. Setze ihn mit: git branch --set-upstream-to=origin/main',
+      'The current branch has no upstream. Set it with: git branch --set-upstream-to=origin/main',
     )
   }
   const tracking = upstream.stdout.trim()
@@ -33,7 +52,7 @@ export async function updateStatus({ fetch = false } = {}) {
     const result = await git(['fetch', '--quiet', remote], { timeoutMs: 120_000 })
     if (result.code !== 0) {
       throw failedDependency(
-        `git fetch schlug fehl: ${(result.stderr || result.stdout).trim().split('\n').slice(-1)[0]}`,
+        `git fetch failed: ${(result.stderr || result.stdout).trim().split('\n').slice(-1)[0]}`,
       )
     }
   }
@@ -79,5 +98,6 @@ export async function updateStatus({ fetch = false } = {}) {
     needsBuild,
     changedFiles: changedFiles.slice(0, 100),
     canUpdate: dirtyFiles.length === 0 && Number.isFinite(behind) && behind > 0,
+    checkedAt: await lastFetchAt(),
   }
 }

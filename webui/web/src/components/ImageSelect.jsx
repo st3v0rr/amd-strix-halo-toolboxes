@@ -8,7 +8,11 @@ const FALLBACK_TAGS = {
   llama: ['vulkan-radv', 'rocm-10.2'],
   loom: ['loom'],
 }
-const fallback = (kind) => (FALLBACK_TAGS[kind] ?? []).map((tag) => ({ tag, ref: `${IMAGE_REPO}:${tag}` }))
+const fallback = (kind) =>
+  (FALLBACK_TAGS[kind] ?? []).map((tag) => ({
+    tag,
+    ref: `${IMAGE_REPO}:${tag}`,
+  }))
 
 /**
  * Pick a server image of one kind from the server's catalog: `llama` for
@@ -22,7 +26,7 @@ const fallback = (kind) => (FALLBACK_TAGS[kind] ?? []).map((tag) => ({ tag, ref:
  *
  * A value that is not in the catalog (a server on a retired tag such as
  * rocm-10.1) stays selectable, so opening an existing server does not swap its
- * image behind the user's back.
+ * image unasked.
  *
  * @param {object} props
  * @param {string} props.id
@@ -31,7 +35,10 @@ const fallback = (kind) => (FALLBACK_TAGS[kind] ?? []).map((tag) => ({ tag, ref:
  * @param {'llama'|'loom'} [props.kind]
  */
 export function ImageSelect({ id, value, onChange, kind = 'llama' }) {
-  const images = useQuery({ queryKey: ['images'], queryFn: () => get('/images') })
+  const images = useQuery({
+    queryKey: ['images'],
+    queryFn: () => get('/images'),
+  })
 
   const fromCatalog = (images.data?.images ?? []).filter((image) => image.kind === kind)
   const options = fromCatalog.length ? fromCatalog : fallback(kind)
@@ -39,11 +46,13 @@ export function ImageSelect({ id, value, onChange, kind = 'llama' }) {
 
   return (
     <select id={id} value={value} onChange={onChange}>
-      {!known && value ? <option value={value}>{value.replace(`${IMAGE_REPO}:`, '')} (nicht mehr gebaut)</option> : null}
+      {!known && value ? (
+        <option value={value}>{value.replace(`${IMAGE_REPO}:`, '')} (no longer built)</option>
+      ) : null}
       {options.map((image) => (
         <option key={image.ref} value={image.ref}>
           {image.tag}
-          {image.installed === false ? ' (noch nicht geladen)' : ''}
+          {image.installed === false ? ' (not pulled yet)' : ''}
         </option>
       ))}
     </select>

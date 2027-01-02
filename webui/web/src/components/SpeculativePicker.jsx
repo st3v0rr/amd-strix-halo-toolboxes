@@ -7,7 +7,7 @@ import { formatBytes } from './format.js'
 
 const LABEL = {
   'draft-mtp': 'MTP — Multi Token Prediction',
-  'draft-simple': 'Kleineres Modell derselben Familie',
+  'draft-simple': 'Smaller model of the same family',
   'draft-eagle3': 'EAGLE-3',
   'draft-dflash': 'DFlash',
   'draft-dspark': 'DSpark',
@@ -15,15 +15,15 @@ const LABEL = {
 
 const NOTE = {
   'draft-mtp':
-    'Braucht einen MTP-Kopf, der zum Modell gehört. Qwen4 bringt ihn in der Modelldatei mit — ' +
-    'dann bleibt das Draft-Modell leer. Bei Qwen3.8-Flash-Next liegt er dagegen im Unterordner ' +
-    'MTP/ des Modell-Repositories (empfohlen: die shared-Q8_0-Variante).',
-  'draft-simple': 'Ein beliebiges kleineres Modell derselben Familie, unverändert nutzbar.',
-  'draft-eagle3': 'Braucht einen für EAGLE-3 konvertierten Checkpoint zu genau diesem Modell.',
-  'draft-dflash': 'Braucht einen für DFlash konvertierten Checkpoint zu genau diesem Modell.',
+    'Needs an MTP head that belongs to the model. Qwen4 carries it in the model file — ' +
+    'then the draft model stays empty. For Qwen3.8-Flash-Next it is in the MTP/ folder ' +
+    'of the model repository instead (recommended: the shared-Q8_0 variant).',
+  'draft-simple': 'Any smaller model of the same family, usable as it is.',
+  'draft-eagle3': 'Needs a checkpoint converted for EAGLE-3 for exactly this model.',
+  'draft-dflash': 'Needs a checkpoint converted for DFlash for exactly this model.',
   'draft-dspark':
-    'Braucht einen für DSpark konvertierten Checkpoint zu genau diesem Modell. ' +
-    'Unterstützt derzeit nur Qwen3-Backbones.',
+    'Needs a checkpoint converted for DSpark for exactly this model. ' +
+    'Currently supports Qwen3 backbones only.',
 }
 
 /**
@@ -46,7 +46,10 @@ const NOTE = {
  * @param {(patch: object) => void} props.onChange
  */
 export function SpeculativePicker({ specType, specDraftModel, specDraftNMax, onChange }) {
-  const models = useQuery({ queryKey: ['models'], queryFn: () => get('/models') })
+  const models = useQuery({
+    queryKey: ['models'],
+    queryFn: () => get('/models'),
+  })
 
   // Any GGUF can be a draft model, including the ones the model list hides
   // behind a shard group — an MTP head is a single file, so the flat list of
@@ -63,7 +66,7 @@ export function SpeculativePicker({ specType, specDraftModel, specDraftNMax, onC
 
   return (
     <div className="field">
-      <label htmlFor="specType">Speculative Decoding</label>
+      <label htmlFor="specType">Speculative decoding</label>
       <select
         id="specType"
         value={specType || ''}
@@ -78,11 +81,11 @@ export function SpeculativePicker({ specType, specDraftModel, specDraftNMax, onC
             // Switching off clears the rest, so a stale draft model cannot
             // travel with a profile that no longer speculates.
             specDraftModel: next ? specDraftModel : '',
-            specDraftNMax: next ? (next === specType ? specDraftNMax : null) ?? preset : null,
+            specDraftNMax: next ? ((next === specType ? specDraftNMax : null) ?? preset) : null,
           })
         }}
       >
-        <option value="">Aus</option>
+        <option value="">Off</option>
         {SPEC_TYPES.map((t) => (
           <option key={t} value={t}>
             {LABEL[t]} ({t})
@@ -94,23 +97,23 @@ export function SpeculativePicker({ specType, specDraftModel, specDraftNMax, onC
           NOTE[specType]
         ) : (
           <>
-            Aus, wie in llama.cpp voreingestellt. Erzeugt Tokens im Voraus und prüft sie in einem
-            Durchgang — schneller, solange die Entwürfe meistens stimmen.
+            Off, as llama.cpp defaults. Drafts tokens ahead and verifies them in one pass — faster as long as
+            the drafts are mostly right.
           </>
         )}
       </span>
 
       {on ? (
-        <div className="stack-sm" style={{ marginTop: '0.5rem' }}>
+        <div className="stack-sm mt-1">
           <div className="field">
-            <label htmlFor="specDraftModel">Draft-Modell</label>
+            <label htmlFor="specDraftModel">Draft model</label>
             <select
               id="specDraftModel"
               value={specDraftModel || ''}
               onChange={(e) => onChange({ specDraftModel: e.target.value })}
             >
               <option value="">
-                {specType === 'draft-mtp' ? '— im Modell eingebaut (z. B. Qwen4) —' : '— bitte wählen —'}
+                {specType === 'draft-mtp' ? '— built into the model (e.g. Qwen4) —' : '— choose one —'}
               </option>
               {candidates.map((c) => (
                 <option key={c.rel} value={c.rel}>
@@ -121,40 +124,44 @@ export function SpeculativePicker({ specType, specDraftModel, specDraftNMax, onC
             <span className="hint">
               {specDraftModel ? (
                 <>
-                  Wird als <code>--spec-draft-model</code> übergeben
+                  Passed as <code>--spec-draft-model</code>
                   {draftSize ? <> ({formatBytes(draftSize)})</> : null}.
                 </>
               ) : specType === 'draft-mtp' ? (
                 <>
-                  Leer: der MTP-Kopf kommt aus der Modelldatei. Vor dem Start wird geprüft, ob sie
-                  einen enthält — sonst wird der Start abgelehnt, statt ohne Beschleunigung zu laufen.
+                  Empty: the MTP head comes from the model file. Before the start it is checked for one —
+                  without it the start is refused rather than running without a speed-up.
                 </>
               ) : (
                 <>
-                  Pflicht. Ohne Draft-Modell startet der Server zwar, entwirft aber nichts — und
-                  sagt auch nicht, warum. Der Start wird deshalb abgelehnt.
+                  Required. Without a draft model the server starts but drafts nothing — and does not say why.
+                  So the start is refused.
                 </>
               )}
             </span>
           </div>
 
           <div className="field">
-            <label htmlFor="specDraftNMax">Entwürfe pro Schritt</label>
+            <label htmlFor="specDraftNMax">Draft tokens per step</label>
             <input
               id="specDraftNMax"
               type="number"
               min={1}
               max={64}
-              value={specDraftNMax ?? (specType === 'draft-mtp' ? SPEC_DRAFT_N_MAX_MTP : SPEC_DRAFT_N_MAX_DEFAULT)}
+              value={
+                specDraftNMax ?? (specType === 'draft-mtp' ? SPEC_DRAFT_N_MAX_MTP : SPEC_DRAFT_N_MAX_DEFAULT)
+              }
               onChange={(e) => {
                 const n = Number(e.target.value)
-                onChange({ specDraftNMax: Number.isFinite(n) && n > 0 ? n : null })
+                onChange({
+                  specDraftNMax: Number.isFinite(n) && n > 0 ? n : null,
+                })
               }}
             />
             <span className="hint">
-              <code>--spec-draft-n-max</code>, llama.cpp-Default ist {SPEC_DRAFT_N_MAX_DEFAULT}
-              {specType === 'draft-mtp' ? <>; für MTP ist {SPEC_DRAFT_N_MAX_MTP} meist am schnellsten</> : null}.
-              Mehr Entwürfe zahlen sich nur aus, solange sie meistens akzeptiert werden.
+              <code>--spec-draft-n-max</code>, llama.cpp’s default is {SPEC_DRAFT_N_MAX_DEFAULT}
+              {specType === 'draft-mtp' ? <>; for MTP, {SPEC_DRAFT_N_MAX_MTP} is usually fastest</> : null}.
+              More draft tokens only pay off while most of them are accepted.
             </span>
           </div>
         </div>

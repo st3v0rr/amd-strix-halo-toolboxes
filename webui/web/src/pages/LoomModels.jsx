@@ -7,18 +7,21 @@ import { del, get, qs } from '../api/client.js'
 import { PageHead } from '../components/Layout.jsx'
 import { ConfirmDialog } from '../components/Modal.jsx'
 import { useToast } from '../components/Toast.jsx'
-import { formatBytes } from '../components/format.js'
+import { formatBytes, plural } from '../components/format.js'
+import { QueryState } from '../components/ui.jsx'
 import { LoomConvertDialog } from './LoomConvertDialog.jsx'
 import { LoomFetchDialog } from './LoomFetchDialog.jsx'
 import { ModelDownloadQueue } from './ModelDownloadQueue.jsx'
 import { StartServerDialog } from './StartServerDialog.jsx'
+import { DeleteSummary } from './models/DeleteSummary.jsx'
+import { DiskSummary } from './models/DiskSummary.jsx'
 
 /**
  * The Loom packages in the model tree, as the llama.cpp page shows the GGUFs.
  *
  * A package (model.json, the Loom programs, parameter/*.gguf) is installed by
- * a fetch job — its large files through hf download into the GGUF tree,
- * hard-linked into the package — and removed here as a whole. The GGUFs it
+ * a download job — its large files through hf download into the GGUF tree,
+ * hard-linked into the package — and deleted here as a whole. The GGUFs it
  * shares with the tree stay there.
  */
 export function LoomModels() {
@@ -29,46 +32,85 @@ export function LoomModels() {
   const [startFrom, setStartFrom] = useState(null)
   const [pendingDelete, setPendingDelete] = useState(null)
 
-  const packages = useQuery({ queryKey: ['loom-packages'], queryFn: () => get('/models/loom') })
-  const servers = useQuery({ queryKey: ['servers'], queryFn: () => get('/servers') })
+  const packages = useQuery({
+    queryKey: ['loom-packages'],
+    queryFn: () => get('/models/loom'),
+  })
+  const servers = useQuery({
+    queryKey: ['servers'],
+    queryFn: () => get('/servers'),
+  })
+  // Only for the free space: the packages live on the same disk as the GGUFs.
+  const models = useQuery({
+    queryKey: ['models'],
+    queryFn: () => get('/models'),
+  })
+
+  // The package list is read fresh on every request, so a rescan is a refetch.
+  const rescan = useMutation({
+    mutationFn: async () => {
+      const result = await packages.refetch({ throwOnError: true })
+      models.refetch()
+      return result
+    },
+    onSuccess: () => toast.success('Model directory rescanned.'),
+    onError: (err) => toast.error(err),
+  })
 
   const remove = useMutation({
     mutationFn: (path) => del(`/models/loom${qs({ path })}`),
     onSuccess: (result) => {
-      toast.success(`${result.removed} gelöscht.`)
+      toast.success(`Package “${result.removed}” deleted.`)
       setPendingDelete(null)
       queryClient.invalidateQueries({ queryKey: ['loom-packages'] })
       queryClient.invalidateQueries({ queryKey: ['models'] })
     },
-    onError: (err) => toast.error(err),
+    onError: (err) => setPendingDelete((p) => (p ? { ...p, error: err.message } : p)),
   })
 
   const usedBy = (path) =>
-    (servers.data?.servers ?? []).filter((s) => s.engine === 'loom' && s.modelPath === path).map((s) => s.name)
+    (servers.data?.servers ?? [])
+      .filter((s) => s.engine === 'loom' && s.modelPath === path)
+      .map((s) => s.name)
   const list = packages.data?.packages ?? []
 
   return (
     <>
       <PageHead
-        title="Loom-Pakete"
+        title="Loom packages"
         description={
-          packages.data
-            ? `Pakete für AMDs Loom in ${packages.data.modelsDir}`
-            : 'Pakete für AMDs Loom im Modellverzeichnis.'
+          packages.data ? (
+            <>
+              Packages for AMD’s Loom that a Loom server runs, in <code>{packages.data.modelsDir}</code>.
+            </>
+          ) : (
+            'Packages for AMD’s Loom that a Loom server runs, in the model directory.'
+          )
         }
       >
+        <button className="btn" type="button" onClick={() => rescan.mutate()} disabled={rescan.isPending}>
+          {rescan.isPending ? 'Rescanning…' : 'Rescan'}
+        </button>
         <button className="btn" type="button" onClick={() => setConverting(true)}>
-          Eigene GGUF umwandeln
+          Convert GGUF
         </button>
         <button className="btn btn-primary" type="button" onClick={() => setFetching(true)}>
-          Paket holen
+          Download package
         </button>
       </PageHead>
 
+      {packages.data ? (
+        <DiskSummary
+          disk={models.data?.disk}
+          entries={plural(list.length, 'package')}
+          totalBytes={list.reduce((sum, p) => sum + (p.sizeBytes ?? 0), 0)}
+        />
+      ) : null}
+
       <p className="small faint">
-        Ein Loom-Paket enthält Programme, die für genau ein Modell erzeugt sind, und dessen GGUF-Datei. Die
-        großen Dateien landen beim Holen im normalen Modellbaum und werden ins Paket verlinkt — eine GGUF, die
-        schon da ist, wird nicht noch einmal geladen. Gestartet wird ein Paket als Server mit der Engine Loom.
+        A Loom package holds programs generated for exactly one model, plus that model’s GGUF file. Its large
+        files go into the normal model tree and are linked into the package — a GGUF that is already there is
+        not downloaded again. A package is started as a server with the Loom engine.
       </p>
 
       <ModelDownloadQueue
@@ -82,91 +124,102 @@ export function LoomModels() {
         resumePath={(id) => `/models/loom/fetch/${id}/resume`}
       />
 
-      {packages.isError ? <div className="alert alert-danger">{packages.error.message}</div> : null}
-
-      <div className="card table-wrap">
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Paket</th>
-              <th>Modell</th>
-              <th>Preset</th>
-              <th className="right">Größe</th>
-              <th>Benutzt von</th>
-              <th aria-label="Aktionen" />
-            </tr>
-          </thead>
-          <tbody>
-            {list.length === 0 ? (
+      <QueryState
+        query={packages}
+        isEmpty={(d) => (d.packages ?? []).length === 0}
+        empty="No packages yet. Use “Download package” to get one."
+      >
+        <div className="card table-wrap">
+          <table className="table">
+            <thead>
               <tr>
-                <td colSpan={6} className="empty small">
-                  {packages.isLoading ? 'Wird gesucht …' : 'Noch kein Loom-Paket installiert. „Paket holen“ zeigt, was es gibt.'}
-                </td>
+                <th>Package</th>
+                <th>Model</th>
+                <th>Preset</th>
+                <th className="num">Size</th>
+                <th>Used by</th>
+                <th className="actions" aria-label="Actions" />
               </tr>
-            ) : (
-              list.map((pkg) => {
+            </thead>
+            <tbody>
+              {list.map((pkg) => {
                 const users = usedBy(pkg.path)
                 return (
                   <tr key={pkg.path}>
-                    <td className="mono small">{pkg.path}</td>
                     <td>
                       <strong>{pkg.title}</strong>
-                      <br />
-                      <span className="small faint">{pkg.id}</span>
+                      <span className="cell-path small faint mono" title={pkg.path}>
+                        {pkg.path}
+                      </span>
                     </td>
+                    <td className="small mono">{pkg.id}</td>
                     <td className="small">{pkg.presets.join(', ')}</td>
-                    <td className="right nowrap small">{pkg.sizeBytes != null ? formatBytes(pkg.sizeBytes) : '–'}</td>
+                    <td className="num">{formatBytes(pkg.sizeBytes)}</td>
                     <td className="small">
-                      {users.length
-                        ? users.map((name) => (
-                            <div key={name}>
-                              <Link to={`/servers/${encodeURIComponent(name)}`}>{name}</Link>
-                            </div>
-                          ))
-                        : '–'}
+                      {users.length ? (
+                        <div className="stack-xs">
+                          {users.map((name) => (
+                            <Link key={name} to={`/servers/${encodeURIComponent(name)}`}>
+                              {name}
+                            </Link>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="faint">–</span>
+                      )}
                     </td>
-                    <td className="right nowrap">
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() =>
-                          setStartFrom({
-                            engine: 'loom',
-                            image: `${IMAGE_REPO}:loom`,
-                            modelPath: pkg.path,
-                            loomPreset: pkg.presets.length === 1 ? '' : pkg.presets[0],
-                            name: pkg.path.split('/').pop().slice(0, 63),
-                          })
-                        }
-                      >
-                        Server starten
-                      </button>{' '}
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-danger"
-                        disabled={users.length > 0}
-                        title={users.length ? 'Wird von einem Server benutzt' : undefined}
-                        onClick={() => setPendingDelete(pkg)}
-                      >
-                        Löschen
-                      </button>
+                    <td className="actions">
+                      <div className="row-end">
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() =>
+                            setStartFrom({
+                              engine: 'loom',
+                              image: `${IMAGE_REPO}:loom`,
+                              modelPath: pkg.path,
+                              loomPreset: pkg.presets.length === 1 ? '' : pkg.presets[0],
+                              name: pkg.path.split('/').pop().slice(0, 63),
+                            })
+                          }
+                        >
+                          Start server
+                        </button>
+                        {users.length ? <span className="small faint">In use</span> : null}
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-danger"
+                          disabled={users.length > 0}
+                          onClick={() => setPendingDelete(pkg)}
+                        >
+                          Delete
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 )
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
+              })}
+            </tbody>
+          </table>
+        </div>
+      </QueryState>
 
       {fetching ? <LoomFetchDialog onClose={() => setFetching(false)} /> : null}
       {converting ? <LoomConvertDialog onClose={() => setConverting(false)} /> : null}
       {startFrom ? <StartServerDialog initial={startFrom} onClose={() => setStartFrom(null)} /> : null}
       {pendingDelete ? (
         <ConfirmDialog
-          title="Loom-Paket löschen?"
-          message={`${pendingDelete.path} wird gelöscht. GGUF-Dateien, die das Paket mit dem Modellbaum teilt, bleiben dort erhalten.`}
-          confirmLabel={remove.isPending ? 'Löscht …' : 'Löschen'}
+          title="Delete package"
+          message={
+            <DeleteSummary name={pendingDelete.path} bytes={pendingDelete.sizeBytes ?? undefined}>
+              <p className="small muted">GGUF files the package shares with the model tree stay there.</p>
+              {pendingDelete.error ? (
+                <div className="alert alert-danger small">{pendingDelete.error}</div>
+              ) : null}
+            </DeleteSummary>
+          }
+          confirmLabel="Delete"
+          busyLabel="Deleting…"
           danger
           busy={remove.isPending}
           onConfirm={() => remove.mutate(pendingDelete.path)}

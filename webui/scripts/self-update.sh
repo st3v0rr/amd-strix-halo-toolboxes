@@ -28,28 +28,28 @@ fi
 exec >>"$LOG" 2>&1
 
 step() { printf '\n=== %s ===\n' "$*"; }
-fail() { printf '\nFEHLGESCHLAGEN: %s\n' "$*"; printf 'Der laufende Dienst bleibt unveraendert.\n'; exit 1; }
+fail() { printf '\nFAILED: %s\n' "$*"; printf 'The running service stays unchanged.\n'; exit 1; }
 
-printf 'Self-Update gestartet: %s\n' "$(date -Is)"
+printf 'Self-update started: %s\n' "$(date -Is)"
 printf 'Repository: %s\n' "$REPO_DIR"
 
-step "Arbeitsverzeichnis pruefen"
+step "Checking the working tree"
 if [[ -n "$(git -C "$REPO_DIR" status --porcelain)" ]]; then
   git -C "$REPO_DIR" status --short
-  fail "Es gibt lokale Aenderungen. Committe oder verwirf sie zuerst."
+  fail "There are local changes. Commit or discard them first."
 fi
 
 BEFORE="$(git -C "$REPO_DIR" rev-parse HEAD)"
-printf 'Aktueller Stand: %s\n' "$BEFORE"
+printf 'Current commit: %s\n' "$BEFORE"
 
 step "git pull --ff-only"
-git -C "$REPO_DIR" pull --ff-only || fail "git pull schlug fehl (kein Fast-Forward moeglich?)"
+git -C "$REPO_DIR" pull --ff-only || fail "git pull failed (no fast-forward possible?)"
 
 AFTER="$(git -C "$REPO_DIR" rev-parse HEAD)"
-printf 'Neuer Stand: %s\n' "$AFTER"
+printf 'New commit: %s\n' "$AFTER"
 
 if [[ "$BEFORE" == "$AFTER" ]]; then
-  printf 'Nichts zu tun, der Stand war bereits aktuell.\n'
+  printf 'Nothing to do, already up to date.\n'
   exit 0
 fi
 
@@ -57,20 +57,20 @@ cd "$WEBUI_DIR"
 
 if [[ "${SHX_SKIP_INSTALL:-0}" != "1" ]]; then
   step "npm ci"
-  npm ci || fail "npm ci schlug fehl"
+  npm ci || fail "npm ci failed"
 else
-  printf '\n(npm ci uebersprungen, keine Abhaengigkeiten geaendert)\n'
+  printf '\n(npm ci skipped, no dependencies changed)\n'
 fi
 
 if [[ "${SHX_SKIP_BUILD:-0}" != "1" ]]; then
   step "npm run build"
-  npm run build || fail "Der Frontend-Build schlug fehl"
+  npm run build || fail "The frontend build failed"
 else
-  printf '\n(Build uebersprungen, kein Frontend-Code geaendert)\n'
+  printf '\n(Build skipped, no frontend code changed)\n'
 fi
 
-step "Dienst neu starten"
-"${SYSTEMCTL[@]}" restart "$SERVICE" || fail "Neustart des Dienstes schlug fehl"
+step "Restarting the service"
+"${SYSTEMCTL[@]}" restart "$SERVICE" || fail "Restarting the service failed"
 
-printf '\nUpdate abgeschlossen: %s -> %s\n' "${BEFORE:0:7}" "${AFTER:0:7}"
-printf 'Fertig: %s\n' "$(date -Is)"
+printf '\nUpdate complete: %s -> %s\n' "${BEFORE:0:7}" "${AFTER:0:7}"
+printf 'Done: %s\n' "$(date -Is)"

@@ -29,9 +29,9 @@ const python = fs.existsSync(venvPython) ? venvPython : 'python3'
 
 const limits = (pick) => Object.fromEntries(MEDIA_LIMITS.map((l) => [l.key, pick(l)]))
 const CASES = [
-  ['Standardeinstellungen', {}],
+  ['Default settings', {}],
   [
-    'Mock, alles umgeschaltet',
+    'Mock, everything switched',
     {
       backend: 'mock',
       cookieSecure: true,
@@ -42,9 +42,9 @@ const CASES = [
       corsOrigins: ['https://a.lan', 'http://b.lan:8080'],
     },
   ],
-  ['Downloads, Speicherprüfung warn, Reserve 0', { allowDownloads: true, modelsReadOnly: false, memoryCheck: 'warn', memoryReserveGb: 0 }],
-  ['Obergrenzen', { memoryReserveGb: 1024, sessionTtlHours: 720, limits: limits((l) => l.max) }],
-  ['Untergrenzen', { memoryCheck: 'off', limits: limits((l) => l.min) }],
+  ['Downloads, memory check warn, reserve 0', { allowDownloads: true, modelsReadOnly: false, memoryCheck: 'warn', memoryReserveGb: 0 }],
+  ['Upper limits', { memoryReserveGb: 1024, sessionTtlHours: 720, limits: limits((l) => l.max) }],
+  ['Lower limits', { memoryCheck: 'off', limits: limits((l) => l.min) }],
 ]
 
 const cases = CASES.map(([label, patch]) => {
@@ -55,7 +55,7 @@ const cases = CASES.map(([label, patch]) => {
 try {
   execFileSync(python, ['-c', 'import yaml'], { stdio: 'ignore' })
 } catch {
-  console.log(`  \x1b[33m–\x1b[0m Media-API-Parität übersprungen: kein Python mit PyYAML (${python}).`)
+  console.log(`  \x1b[33m–\x1b[0m Media API parity skipped: no Python with PyYAML (${python}).`)
   process.exit(0)
 }
 // From here on a failure is a failure, not a missing tool.
@@ -92,22 +92,22 @@ let failed = 0
 for (const [i, { label, config }] of cases.entries()) {
   const answer = answers[i]
   const problems = []
-  if (answer.unknown.length) problems.push(`unbekannte Variablen: ${answer.unknown.join(', ')}`)
+  if (answer.unknown.length) problems.push(`unknown variables: ${answer.unknown.join(', ')}`)
   if (!answer.ok) {
-    problems.push(`der Dienst lehnt ab: ${answer.error}`)
+    problems.push(`the service refuses: ${answer.error}`)
   } else {
     for (const [field, value] of Object.entries(expected(config))) {
       if (JSON.stringify(answer.settings[field]) !== JSON.stringify(value)) {
-        problems.push(`${field}: erwartet ${JSON.stringify(value)}, Dienst liest ${JSON.stringify(answer.settings[field])}`)
+        problems.push(`${field}: expected ${JSON.stringify(value)}, the service reads ${JSON.stringify(answer.settings[field])}`)
       }
     }
     if (config.backend !== 'mock' && answer.settings.memory_reserve_gb !== config.memoryReserveGb) {
-      problems.push(`memory_reserve_gb: ${answer.settings.memory_reserve_gb} statt ${config.memoryReserveGb}`)
+      problems.push(`memory_reserve_gb: ${answer.settings.memory_reserve_gb} instead of ${config.memoryReserveGb}`)
     }
     for (const limit of MEDIA_LIMITS) {
       const value = config.limits[limit.key]
       const got = answer.settings.limits[SNAKE(limit.key)]
-      if (value !== null && got !== value) problems.push(`${limit.env}: ${got} statt ${value}`)
+      if (value !== null && got !== value) problems.push(`${limit.env}: ${got} instead of ${value}`)
     }
   }
   if (problems.length) {

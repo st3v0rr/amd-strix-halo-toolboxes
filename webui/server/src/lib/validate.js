@@ -18,7 +18,7 @@ export function validate(schemas) {
         if (!result.success) {
           const issue = result.error.issues[0]
           const where = issue.path.length ? `${part}.${issue.path.join('.')}` : part
-          throw badRequest(`Ungültige Eingabe bei ${where}: ${issue.message}`, {
+          throw badRequest(`Invalid input at ${where}: ${issue.message}`, {
             issues: result.error.issues,
           })
         }

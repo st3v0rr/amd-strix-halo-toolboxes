@@ -45,8 +45,8 @@ const obj = (properties = {}, required = []) => ({
 })
 
 const port = (description, extra = {}) => int(description, { minimum: PORT_MIN, maximum: PORT_MAX, ...extra })
-const name = str('Container-Name, z. B. "qwen3" oder "media-api".')
-const replace = bool('Einen vorhandenen Container gleichen Namens ersetzen. Standard: false.')
+const name = str('Container name, e.g. "qwen3" or "media-api".')
+const replace = bool('Replace an existing container of the same name. Default: false.')
 const image = (description) => str(description)
 
 const READ = { readOnlyHint: true, openWorldHint: false }
@@ -60,38 +60,38 @@ const enc = encodeURIComponent
 
 /** The llama-server fields shared by starting a server and saving a profile. */
 const llamaSpec = {
-  image: image('Image-Referenz. Ohne Angabe: das Standard-Image aus den Einstellungen. list_images zeigt, was da ist.'),
+  image: image('Image reference. If omitted: the default image from the settings. list_images shows what is available.'),
   modelPath: str(
-    'GGUF relativ zum Modellverzeichnis: das Feld "primary" einer Gruppe aus list_models (bei mehrteiligen Modellen die erste Shard-Datei).',
+    'GGUF relative to the models directory: the "primary" field of a group from list_models (for multi-part models the first part).',
   ),
-  port: port('Host-Port, unter dem llama-server erreichbar wird (im Container immer 11434).'),
-  ctxSize: int('Kontextgröße in Tokens. Ohne Angabe: Standard aus den Einstellungen. estimate_vram hilft bei der Wahl.', {
+  port: port('Host port on which llama-server becomes reachable (always 11434 inside the container).'),
+  ctxSize: int('Context size in tokens. If omitted: the default from the settings. estimate_vram helps to choose.', {
     minimum: 256,
     maximum: 4_000_000,
   }),
-  gpuLayers: int('GPU-Layer (-ngl). Ohne Angabe: Standard aus den Einstellungen, meist 999 = alle.', {
+  gpuLayers: int('GPU layers (-ngl). If omitted: the default from the settings, usually 999 = all.', {
     minimum: 0,
     maximum: 9999,
   }),
-  threads: int('CPU-Threads. Ohne Angabe: Standard aus den Einstellungen.', { minimum: 1, maximum: 512 }),
-  mmprojPath: str('Vision-Projektor (mmproj-GGUF) für multimodale Modelle, relativ zum Modellverzeichnis.'),
+  threads: int('CPU threads. If omitted: the default from the settings.', { minimum: 1, maximum: 512 }),
+  mmprojPath: str('Vision projector (mmproj GGUF) for multimodal models, relative to the models directory.'),
   specType: str(
-    'Speculative Decoding. Braucht specDraftModel — außer draft-mtp bei einem Modell mit eingebautem MTP-Kopf (z. B. Qwen4), das prüft der Server an der GGUF-Datei.',
+    'Speculative decoding. Needs specDraftModel — except draft-mtp with a model that has a built-in MTP head (e.g. Qwen4); the server checks that in the GGUF file.',
     { enum: [...SPEC_TYPES] },
   ),
   specDraftModel: str(
-    'Draft-Modell für Speculative Decoding, relativ zum Modellverzeichnis. Bei draft-mtp leer lassen, wenn das Modell den MTP-Kopf selbst enthält.',
+    'Draft model for speculative decoding, relative to the models directory. Leave empty with draft-mtp when the model contains the MTP head itself.',
   ),
-  specDraftNMax: int('--spec-draft-n-max, Standard von llama.cpp ist 3; für MTP ist 2 meist am schnellsten.', { minimum: 1, maximum: 64 }),
-  apiKey: str('API-Key für llama-server. Ohne Angabe wird einer erzeugt und zurückgegeben.'),
+  specDraftNMax: int('--spec-draft-n-max; the llama.cpp default is 3, for MTP 2 is usually fastest.', { minimum: 1, maximum: 64 }),
+  apiKey: str('API key for llama-server. If omitted, one is generated and returned.'),
   extraArgs: str(
-    'Zusätzliche llama-server-Argumente. Leer lassen: dann werden Flash Attention und no-mmap passend zum Image automatisch gesetzt — das ist auf Strix Halo Pflicht.',
+    'Additional llama-server arguments. Leave empty: flash attention and no-mmap are then set automatically to match the image — required on Strix Halo.',
   ),
   rpcPeers: {
     type: 'array',
     items: { type: 'string' },
     maxItems: 32,
-    description: 'RPC-Worker anderer Maschinen als "host:port", um ein Modell über mehrere Boxen zu verteilen. Müssen vorher laufen.',
+    description: 'RPC workers on other machines as "host:port", to spread one model across several boxes. They must be running first.',
   },
 }
 
@@ -101,54 +101,54 @@ const llamaSpec = {
  * settings: the package fixes them.
  */
 const loomSpec = {
-  image: image(`Image-Referenz. Ohne Angabe: ${IMAGE_REPO}:loom.`),
-  modelPath: str('Loom-Paket relativ zum Modellverzeichnis: das Feld "path" aus list_loom_packages.'),
-  port: port('Host-Port, unter dem der Loom-Server erreichbar wird (im Container immer 11434).'),
-  loomPreset: str('Preset des Pakets. Nur nötig, wenn list_loom_packages mehrere nennt.'),
-  apiKey: str('API-Key. Ohne Angabe wird einer erzeugt und zurückgegeben.'),
-  extraArgs: str('Zusätzliche loom-serve-Argumente. Normalerweise leer.'),
+  image: image(`Image reference. If omitted: ${IMAGE_REPO}:loom.`),
+  modelPath: str('Loom package relative to the models directory: the "path" field from list_loom_packages.'),
+  port: port('Host port on which the Loom server becomes reachable (always 11434 inside the container).'),
+  loomPreset: str('Preset of the package. Only needed when list_loom_packages names several.'),
+  apiKey: str('API key. If omitted, one is generated and returned.'),
+  extraArgs: str('Additional loom-serve arguments. Normally empty.'),
 }
 
 /** The media API settings an agent may change, as configure_media_api takes them. */
 const mediaSettings = {
-  name: str('Container-Name, Standard "media-api".'),
-  image: image('Image-Referenz, das Media-API-Image (Tag :media-api).'),
-  port: port(`Host-Port, Standard ${MEDIA_PORT}.`),
+  name: str('Container name, default "media-api".'),
+  image: image('Image reference, the Media API image (tag :media-api).'),
+  port: port(`Host port, default ${MEDIA_PORT}.`),
   bindAddress: str(
-    'IPv4-Adresse, auf der der Port veröffentlicht wird. Standard 127.0.0.1 — der Dienst spricht nur HTTP; von außen gehört ein TLS-Reverse-Proxy davor.',
+    'IPv4 address on which the port is published. Default 127.0.0.1 — the service speaks plain HTTP; access from outside belongs behind a TLS reverse proxy.',
   ),
-  publicUrl: str('Adresse eines Reverse-Proxys vor dem Dienst (für den Playground-Link), z. B. "https://media.box.lan". Leer: keiner.'),
-  modelsDir: str('Absoluter Pfad des Modellbaums. Leer: das Media-Modellverzeichnis aus den Einstellungen (mediaModelsDir).'),
-  modelsReadOnly: bool('Modellbaum schreibgeschützt mounten (Standard und empfohlen).'),
-  dataDir: str('Absoluter Pfad für Ergebnisse, Uploads und Job-Zustand.'),
-  backend: str('"real" (GPU) oder "mock" (ohne GPU und Modelle, liefert Testbilder).', { enum: [...MEDIA_BACKENDS] }),
-  allowDownloads: bool('Der Dienst lädt fehlende Modelle beim ersten Auftrag selbst. Braucht modelsReadOnly=false; abgeraten — besser fetch_media_models.'),
-  memoryCheck: str('Speicherprüfung vor dem Laden eines Modells.', { enum: [...MEDIA_MEMORY_CHECKS] }),
-  memoryReserveGb: { type: 'number', minimum: 0, maximum: 1024, description: 'Reserve in GB, die frei bleiben muss.' },
-  disableMmap: bool('Gewichte kopieren statt mappen (Standard).'),
-  logLevel: str('Log-Level des Dienstes.', { enum: [...MEDIA_LOG_LEVELS] }),
-  cookieSecure: bool('Sitzungs-Cookie nur über HTTPS — hinter einem TLS-Reverse-Proxy einschalten.'),
-  allowXApiKey: bool('Neben "Authorization: Bearer" auch den Header X-API-Key annehmen.'),
+  publicUrl: str('Address of a reverse proxy in front of the service (for the playground link), e.g. "https://media.box.lan". Empty: none.'),
+  modelsDir: str('Absolute path of the model tree. Empty: the Media API models directory from the settings (mediaModelsDir).'),
+  modelsReadOnly: bool('Mount the model tree read-only (default and recommended).'),
+  dataDir: str('Absolute path for results, uploads and job state.'),
+  backend: str('"real" (GPU) or "mock" (no GPU and no models, returns test images).', { enum: [...MEDIA_BACKENDS] }),
+  allowDownloads: bool('The service downloads missing models itself on the first job. Needs modelsReadOnly=false; discouraged — use fetch_media_models instead.'),
+  memoryCheck: str('Memory check before a model is loaded.', { enum: [...MEDIA_MEMORY_CHECKS] }),
+  memoryReserveGb: { type: 'number', minimum: 0, maximum: 1024, description: 'Reserve in GB that must stay free.' },
+  disableMmap: bool('Copy weights instead of mapping them (default).'),
+  logLevel: str('Log level of the service.', { enum: [...MEDIA_LOG_LEVELS] }),
+  cookieSecure: bool('Session cookie over HTTPS only — turn on behind a TLS reverse proxy.'),
+  allowXApiKey: bool('Accept the X-API-Key header in addition to "Authorization: Bearer".'),
   corsOrigins: {
     type: 'array',
     items: { type: 'string' },
     maxItems: 16,
-    description: 'Explizite http(s)-Origins für CORS, z. B. ["https://app.lan"]. Nie "*".',
+    description: 'Explicit http(s) origins for CORS, e.g. ["https://app.lan"]. Never "*".',
   },
-  sessionTtlHours: int('Gültigkeit einer Playground-Sitzung in Stunden.', { minimum: 1, maximum: 720 }),
+  sessionTtlHours: int('Lifetime of a playground session in hours.', { minimum: 1, maximum: 720 }),
   limits: obj(
     Object.fromEntries(
       MEDIA_LIMITS.map((l) => [
         l.key,
-        { type: ['number', 'null'], minimum: l.min, maximum: l.max, description: `${l.label}; null = Standard des Dienstes.` },
+        { type: ['number', 'null'], minimum: l.min, maximum: l.max, description: `${l.label}; null = the service's default.` },
       ]),
     ),
   ),
-  autostart: bool('Beim Booten der Box automatisch starten (wie der Autostart eines Profils; ein Start ändert ihn nicht).'),
+  autostart: bool('Start automatically when the box boots (like a profile\'s autostart; a start does not change it).'),
 }
 
 /** The standard service ports the network page always manages, as prose. */
-const standardPorts = STANDARD_SERVICE_PORTS.map((p) => `${p.port} (${p.purpose.replace(' (Standardport)', '')})`).join(', ')
+const standardPorts = STANDARD_SERVICE_PORTS.map((p) => `${p.port} (${p.purpose.replace(' (default port)', '')})`).join(', ')
 
 /* --------------------------------- helpers --------------------------------- */
 
@@ -170,7 +170,7 @@ async function withServerDefaults(api, spec) {
 
 /** A profile's engine; Loom profiles take a package as modelPath. */
 const profileEngine = {
-  engine: str('"llama" (Standard) oder "loom". Bei "loom" ist modelPath ein Loom-Paket aus list_loom_packages, und ctxSize, gpuLayers, threads, specType und mmprojPath gelten nicht.', {
+  engine: str('"llama" (default) or "loom". With "loom", modelPath is a Loom package from list_loom_packages, and ctxSize, gpuLayers, threads, specType and mmprojPath do not apply.', {
     enum: [ENGINE.llama, ENGINE.loom],
   }),
   loomPreset: loomSpec.loomPreset,
@@ -189,7 +189,7 @@ async function findProfile(api, ref) {
   const profile = profiles.find((p) => p.id === ref) ?? profiles.find((p) => p.name === ref)
   if (!profile) {
     throw new ToolError(
-      `Kein Profil '${ref}'. Vorhanden: ${profiles.map((p) => p.name).join(', ') || 'keine'}.`,
+      `No profile “${ref}”. Existing: ${profiles.map((p) => p.name).join(', ') || 'none'}.`,
       { status: 404, code: 'not_found' },
     )
   }
@@ -213,9 +213,9 @@ export const tools = [
   /* ------------------------------- overview ------------------------------- */
   {
     name: 'get_overview',
-    title: 'Überblick',
+    title: 'Overview',
     description:
-      'Der beste Einstieg: Speicher, GPU, Auslastung, alle verwalteten Container (llama-server, RPC-Worker, Media API) und laufende Jobs in einem Aufruf.',
+      'The best starting point: memory, GPU, load, all managed containers (llama-server, RPC workers, Media API) and running jobs in one call.',
     inputSchema: obj(),
     annotations: READ,
     async run(_args, api) {
@@ -233,16 +233,16 @@ export const tools = [
   },
   {
     name: 'get_system_status',
-    title: 'Systemstatus',
-    description: 'Aktuelle Messwerte: CPU, RAM, GPU-Speicher (VRAM/GTT), Temperaturen, Platte, Container-Statistiken und der letzte Autostart-Lauf.',
+    title: 'System status',
+    description: 'Current readings: CPU, RAM, GPU memory (VRAM/GTT), temperatures, disk, container statistics and the last autostart run.',
     inputSchema: obj(),
     annotations: READ,
     run: async (_args, api) => withoutHistory(await api('GET', '/system')),
   },
   {
     name: 'get_system_info',
-    title: 'Systeminformationen',
-    description: 'Kernel, Boot-Parameter, Versionen von podman/python/hf/git/Node, Repository-Pfad und die Version dieser Anwendung.',
+    title: 'System information',
+    description: 'Kernel, boot parameters, versions of podman/python/hf/git/Node, repository path and the version of this application.',
     inputSchema: obj(),
     annotations: READ,
     async run(_args, api) {
@@ -252,9 +252,9 @@ export const tools = [
   },
   {
     name: 'restart_webui',
-    title: 'Webinterface neu starten',
+    title: 'Restart web interface',
     description:
-      'Startet diesen Dienst neu (nur unter systemd). Laufende Container bleiben unberührt, laufende Downloads brechen ab und lassen sich danach mit resume_download fortsetzen. Die MCP-Verbindung ist für einige Sekunden weg.',
+      'Restarts this service (only under systemd). Running containers are not affected; running downloads stop and can be continued afterwards with resume_download. The MCP connection is gone for a few seconds.',
     inputSchema: obj(),
     annotations: DESTRUCTIVE,
     run: (_args, api) => api('POST', '/system/restart'),
@@ -263,34 +263,34 @@ export const tools = [
   /* -------------------------------- servers -------------------------------- */
   {
     name: 'list_servers',
-    title: 'Container auflisten',
-    description: 'Alle verwalteten Container mit Rolle (server, rpc, media), bei Servern der Engine (llama, loom), Status, Port, Modell und Image.',
+    title: 'List servers',
+    description: 'All managed containers with role (server, rpc, media), for servers the engine (llama, loom), state, port, model and image.',
     inputSchema: obj(),
     annotations: READ,
     run: (_args, api) => api('GET', '/servers'),
   },
   {
     name: 'get_server',
-    title: 'Container-Details',
-    description: 'Details zu einem Container, einschließlich aller Startparameter.',
+    title: 'Server details',
+    description: 'Details of one container, including all start parameters.',
     inputSchema: obj({ name }, ['name']),
     annotations: READ,
     run: ({ name }, api) => api('GET', `/servers/${enc(name)}`),
   },
   {
     name: 'get_server_health',
-    title: 'Server-Gesundheit',
+    title: 'Server health',
     description:
-      'Fragt ab, ob ein Container antwortet: /health beim llama-server (zeigt, ob das Modell geladen ist) und beim Loom-Server (der seinen Port erst nach dem Laden öffnet; bis dahin loading=true), /healthz bei der Media API, TCP beim RPC-Worker.',
+      'Checks whether a container responds: /health for llama-server (shows whether the model is loaded) and for a Loom server (which opens its port only after loading; until then loading=true), /healthz for the Media API, TCP for an RPC worker.',
     inputSchema: obj({ name }, ['name']),
     annotations: READ,
     run: ({ name }, api) => api('GET', `/servers/${enc(name)}/health`),
   },
   {
     name: 'get_server_logs',
-    title: 'Container-Log',
-    description: 'Die letzten Zeilen aus dem Log eines Containers. Erste Anlaufstelle, wenn ein Server nicht hochkommt.',
-    inputSchema: obj({ name, tail: int('Anzahl Zeilen, Standard 200.', { minimum: 1, maximum: 5000 }) }, [
+    title: 'Server log',
+    description: 'The last lines of a container\'s log. The first place to look when a server does not come up.',
+    inputSchema: obj({ name, tail: int('Number of lines, default 200.', { minimum: 1, maximum: 5000 }) }, [
       'name',
     ]),
     annotations: READ,
@@ -298,9 +298,9 @@ export const tools = [
   },
   {
     name: 'create_llama_server',
-    title: 'llama-server starten',
+    title: 'Start llama-server',
     description:
-      'Erzeugt und startet einen llama-server-Container für ein GGUF-Modell. Nicht angegebene Werte kommen aus den Einstellungen. Die Antwort enthält den API-Key. Danach mit get_server_health prüfen, ob das Modell geladen ist. Für wiederkehrende Konfigurationen besser ein Profil anlegen (create_profile) und launch_profile nutzen.',
+      'Creates and starts a llama-server container for a GGUF model. Values not given come from the settings. The response contains the API key. Afterwards check with get_server_health whether the model is loaded. For recurring configurations, create a profile (create_profile) and use launch_profile instead.',
     inputSchema: obj({ name, ...llamaSpec, replace }, ['name', 'modelPath', 'port']),
     annotations: WRITE,
     async run({ replace = false, ...spec }, api) {
@@ -309,9 +309,9 @@ export const tools = [
   },
   {
     name: 'create_loom_server',
-    title: 'Loom-Server starten',
+    title: 'Start Loom server',
     description:
-      'Erzeugt und startet einen Server mit AMDs Loom für ein Loom-Paket (list_loom_packages). Für Qwen4 deutlich schneller als llama-server. Die Anfragen müssen als "model" den Container-Namen nennen — Loom lehnt andere Namen ab. Die Antwort enthält den API-Key; ein Loom-Server ist erst nach dem Laden des Modells erreichbar (get_server_health).',
+      'Creates and starts a server with AMD\'s Loom for a Loom package (list_loom_packages). Considerably faster than llama-server for Qwen4. Requests must name the container name as "model" — Loom rejects other names. The response contains the API key; a Loom server is reachable only after the model has loaded (get_server_health).',
     inputSchema: obj({ name, ...loomSpec, replace }, ['name', 'modelPath', 'port']),
     annotations: WRITE,
     run: ({ replace = false, ...spec }, api) =>
@@ -319,15 +319,15 @@ export const tools = [
   },
   {
     name: 'create_rpc_worker',
-    title: 'RPC-Worker starten',
+    title: 'Start RPC worker',
     description:
-      'Startet einen ggml-rpc-server, der die GPU dieser Box einem llama-server auf einer anderen Maschine leiht. Achtung: RPC kennt keine Authentifizierung — nur in vertrauenswürdigen Netzen, Port per add_firewall_rule auf das Cluster-Netz beschränken.',
+      'Starts a ggml rpc-server that lends this box\'s GPU to a llama-server on another machine. Caution: RPC has no authentication — only on trusted networks; restrict the port to the cluster network with add_firewall_rule.',
     inputSchema: obj(
       {
         name,
-        image: image('Image-Referenz, ein llama-server-Image (z. B. :vulkan-radv).'),
-        port: port(`Host-Port, Standard ${RPC_PORT}.`),
-        bindAddress: str('Adresse, auf der der Worker lauscht, z. B. die IP im Cluster-Netz. Standard: alle.'),
+        image: image('Image reference, a llama-server image (e.g. :vulkan-radv).'),
+        port: port(`Host port, default ${RPC_PORT}.`),
+        bindAddress: str('Address the worker listens on, e.g. the IP in the cluster network. Default: all.'),
         replace,
       },
       ['name', 'image'],
@@ -337,11 +337,11 @@ export const tools = [
   },
   ...['start', 'stop', 'restart'].map((action) => ({
     name: `${action}_server`,
-    title: { start: 'Container starten', stop: 'Container stoppen', restart: 'Container neu starten' }[action],
+    title: { start: 'Start server', stop: 'Stop server', restart: 'Restart server' }[action],
     description: {
-      start: 'Startet einen gestoppten, bereits angelegten Container wieder.',
-      stop: 'Stoppt einen Container. Er bleibt angelegt und lässt sich mit start_server wieder starten; der Speicher wird frei.',
-      restart: 'Startet einen Container neu, z. B. nach einem Absturz oder um den Speicher zu leeren.',
+      start: 'Starts a stopped container that already exists.',
+      stop: 'Stops a container. It stays in place and can be started again with start_server; its memory is freed.',
+      restart: 'Restarts a container, e.g. after a crash or to free its memory.',
     }[action],
     inputSchema: obj({ name }, ['name']),
     annotations: action === 'start' ? WRITE : DESTRUCTIVE,
@@ -349,37 +349,37 @@ export const tools = [
   })),
   {
     name: 'delete_server',
-    title: 'Container löschen',
-    description: 'Stoppt und entfernt einen Container. Modelldateien und Profile bleiben erhalten.',
+    title: 'Remove server',
+    description: 'Stops and removes a container. Model files and profiles are kept.',
     inputSchema: obj({ name }, ['name']),
     annotations: DESTRUCTIVE,
     run: ({ name }, api) => api('DELETE', `/servers/${enc(name)}`),
   },
   {
     name: 'get_rpc_cache',
-    title: 'RPC-Cache anzeigen',
-    description: 'Größe des Tensor-Caches eines RPC-Workers.',
+    title: 'Show RPC cache',
+    description: 'Size of an RPC worker\'s tensor cache.',
     inputSchema: obj({ name }, ['name']),
     annotations: READ,
     run: ({ name }, api) => api('GET', `/servers/${enc(name)}/cache`),
   },
   {
     name: 'clear_rpc_cache',
-    title: 'RPC-Cache leeren',
-    description: 'Leert den Tensor-Cache eines RPC-Workers.',
+    title: 'Clear RPC cache',
+    description: 'Clears an RPC worker\'s tensor cache.',
     inputSchema: obj({ name }, ['name']),
     annotations: DESTRUCTIVE,
     run: ({ name }, api) => api('DELETE', `/servers/${enc(name)}/cache`),
   },
   {
     name: 'save_server_as_profile',
-    title: 'Server als Profil speichern',
-    description: 'Legt aus einem laufenden llama-server ein Profil mit denselben Einstellungen an.',
+    title: 'Save server as profile',
+    description: 'Creates a profile with the same settings from a running llama-server.',
     inputSchema: obj(
       {
         name,
-        profileName: str('Name des Profils. Standard: der Container-Name.'),
-        autostart: bool('Profil beim Booten automatisch starten. Standard: false.'),
+        profileName: str('Name of the profile. Default: the container name.'),
+        autostart: bool('Start the profile automatically when the box boots. Default: false.'),
       },
       ['name'],
     ),
@@ -395,22 +395,22 @@ export const tools = [
   /* -------------------------------- profiles -------------------------------- */
   {
     name: 'list_profiles',
-    title: 'Profile auflisten',
-    description: 'Gespeicherte llama-server-Konfigurationen, einschließlich Autostart-Markierung und API-Key.',
+    title: 'List profiles',
+    description: 'Saved llama-server configurations, including the autostart flag and API key.',
     inputSchema: obj(),
     annotations: READ,
     run: (_args, api) => api('GET', '/profiles'),
   },
   {
     name: 'create_profile',
-    title: 'Profil anlegen',
-    description: 'Speichert eine llama-server-Konfiguration unter einem Namen. Nicht angegebene Werte kommen aus den Einstellungen. Startet noch nichts — dafür launch_profile.',
+    title: 'Create profile',
+    description: 'Saves a llama-server configuration under a name. Values not given come from the settings. Starts nothing yet — use launch_profile for that.',
     inputSchema: obj(
       {
-        name: str('Profilname, zugleich der Container-Name beim Start.'),
+        name: str('Profile name, also the container name on start.'),
         ...llamaSpec,
         ...profileEngine,
-        autostart: bool('Beim Booten der Box automatisch starten. Standard: false.'),
+        autostart: bool('Start automatically when the box boots. Default: false.'),
       },
       ['name', 'modelPath', 'port'],
     ),
@@ -419,15 +419,15 @@ export const tools = [
   },
   {
     name: 'update_profile',
-    title: 'Profil ändern',
-    description: 'Ändert einzelne Felder eines Profils; alle anderen bleiben. Ein laufender Container übernimmt die Änderung erst mit launch_profile und replace=true.',
+    title: 'Edit profile',
+    description: 'Changes individual fields of a profile; all others stay. A running container picks up the change only with launch_profile and replace=true.',
     inputSchema: obj(
       {
-        profile: str('ID oder Name des Profils.'),
-        name: str('Neuer Profilname.'),
+        profile: str('ID or name of the profile.'),
+        name: str('New profile name.'),
         ...llamaSpec,
         ...profileEngine,
-        autostart: bool('Beim Booten automatisch starten.'),
+        autostart: bool('Start automatically when the box boots.'),
       },
       ['profile'],
     ),
@@ -439,9 +439,9 @@ export const tools = [
   },
   {
     name: 'delete_profile',
-    title: 'Profil löschen',
-    description: 'Löscht ein Profil. Ein laufender Container dazu bleibt unberührt.',
-    inputSchema: obj({ profile: str('ID oder Name des Profils.') }, ['profile']),
+    title: 'Delete profile',
+    description: 'Deletes a profile. A running container of it is not affected.',
+    inputSchema: obj({ profile: str('ID or name of the profile.') }, ['profile']),
     annotations: DESTRUCTIVE,
     async run({ profile: ref }, api) {
       const { id } = await findProfile(api, ref)
@@ -450,9 +450,9 @@ export const tools = [
   },
   {
     name: 'launch_profile',
-    title: 'Profil starten',
-    description: 'Startet den llama-server eines Profils. Mit replace=true wird ein vorhandener Container gleichen Namens ersetzt (nötig nach update_profile).',
-    inputSchema: obj({ profile: str('ID oder Name des Profils.'), replace }, ['profile']),
+    title: 'Start profile',
+    description: 'Starts a profile\'s llama-server. With replace=true an existing container of the same name is replaced (needed after update_profile).',
+    inputSchema: obj({ profile: str('ID or name of the profile.'), replace }, ['profile']),
     annotations: WRITE,
     async run({ profile: ref, replace = false }, api) {
       const { id } = await findProfile(api, ref)
@@ -461,8 +461,8 @@ export const tools = [
   },
   {
     name: 'run_autostart',
-    title: 'Autostart ausführen',
-    description: 'Startet sofort alle Profile mit Autostart, die gerade nicht laufen — dasselbe, was beim Booten passiert.',
+    title: 'Run autostart',
+    description: 'Immediately starts all autostart profiles that are not running — the same as happens when the box boots.',
     inputSchema: obj(),
     annotations: WRITE,
     run: (_args, api) => api('POST', '/profiles/reconcile'),
@@ -471,49 +471,49 @@ export const tools = [
   /* --------------------------------- models --------------------------------- */
   {
     name: 'list_models',
-    title: 'GGUF-Modelle auflisten',
+    title: 'List GGUF models',
     description:
-      'Alle GGUF-Modelle im Modellverzeichnis, nach Quantisierung gruppiert, dazu Vision-Projektoren und freier Plattenplatz. "key" dient zum Löschen, die Dateipfade (rel) zum Starten.',
-    inputSchema: obj({ refresh: bool('Verzeichnis neu einlesen statt den Cache zu nutzen.') }),
+      'All GGUF models in the models directory, grouped by quantization, plus vision projectors and free disk space. "key" is used for deleting, the file paths (rel) for starting.',
+    inputSchema: obj({ refresh: bool('Rescan the directory instead of using the cache.') }),
     annotations: READ,
     run: ({ refresh }, api) => (refresh ? api('POST', '/models/refresh') : api('GET', '/models')),
   },
   {
     name: 'list_loom_packages',
-    title: 'Loom-Pakete auflisten',
+    title: 'List Loom packages',
     description:
-      'Die Loom-Pakete im Modellverzeichnis (installiert mit loom-fetch): Pfad (für create_loom_server), Modell-ID, Presets und Größe der Gewichte.',
+      'The Loom packages in the models directory (installed with loom-fetch): path (for create_loom_server), model ID, presets and size of the weights.',
     inputSchema: obj({}),
     annotations: READ,
     run: (_args, api) => api('GET', '/models/loom'),
   },
   {
     name: 'search_loom_catalog',
-    title: 'Loom-Pakete suchen',
+    title: 'Search Loom packages',
     description:
-      'Sucht installierbare Loom-Pakete (von loom-fun auf Hugging Face, für den Strix Halo), nach Downloads sortiert. Details mit get_loom_package_info, installieren mit fetch_loom_package.',
-    inputSchema: obj({ q: str('Suchbegriff, z. B. "qwen4". Leer: alle.') }),
+      'Searches installable Loom packages (from loom-fun on Hugging Face, for Strix Halo), sorted by downloads. Details with get_loom_package_info, install with fetch_loom_package.',
+    inputSchema: obj({ q: str('Search term, e.g. "qwen4". Empty: all.') }),
     annotations: ONLINE_READ,
     run: ({ q }, api) => api('GET', '/models/loom/catalog', { query: q ? { q } : {} }),
   },
   {
     name: 'get_loom_package_info',
-    title: 'Loom-Paket ansehen',
-    description: 'Presets (mit Kontextgröße), Modell, Basis-GGUF und die gemessenen Strix-Halo-Werte eines Loom-Pakets, bevor man es holt.',
-    inputSchema: obj({ repo: str('Repository, z. B. "loom-fun/Qwen-Qwen4-35B-A3B-loom".') }, ['repo']),
+    title: 'Show Loom package',
+    description: 'Presets (with context size), model, base GGUF and the measured Strix Halo figures of a Loom package, before downloading it.',
+    inputSchema: obj({ repo: str('Repository, e.g. "loom-fun/Qwen-Qwen4-35B-A3B-loom".') }, ['repo']),
     annotations: ONLINE_READ,
     run: ({ repo }, api) => api('GET', '/models/loom/info', { query: { repo } }),
   },
   {
     name: 'fetch_loom_package',
-    title: 'Loom-Paket holen',
+    title: 'Download Loom package',
     description:
-      'Installiert ein Loom-Paket als Job unter loom/<name> im Modellverzeichnis. Die großen GGUF-Dateien lädt hf download in den normalen Modellbaum (schon vorhandene werden wiederverwendet), loom-fetch bindet sie per Hardlink ein. Fortschritt mit get_job; danach create_loom_server.',
+      'Installs a Loom package as a job under loom/<name> in the models directory. hf download brings the large GGUF files into the normal model tree (files already there are reused), loom-fetch links them in with hard links. Progress with get_job; afterwards create_loom_server.',
     inputSchema: obj(
       {
-        repo: str('Repository von loom-fun, z. B. "loom-fun/Qwen-Qwen4-35B-A3B-loom".'),
-        preset: str('Preset, nötig wenn das Paket mehrere hat (get_loom_package_info).'),
-        name: str('Verzeichnisname unter loom/. Standard: der Repository-Name ohne "-loom".'),
+        repo: str('Repository from loom-fun, e.g. "loom-fun/Qwen-Qwen4-35B-A3B-loom".'),
+        preset: str('Preset, needed when the package has several (get_loom_package_info).'),
+        name: str('Directory name under loom/. Default: the repository name without "-loom".'),
       },
       ['repo'],
     ),
@@ -522,14 +522,14 @@ export const tools = [
   },
   {
     name: 'check_loom_conversion',
-    title: 'Eigene GGUF für Loom prüfen',
+    title: 'Check own GGUF for Loom',
     description:
-      'Prüft, ob eine GGUF aus dem Modellverzeichnis (z. B. ein abliteriertes oder feinjustiertes Modell) mit einem Loom-Paket als Vorlage läuft: "copy" = gleiches Tensor-Layout, verlustfrei; "requantize" = andere Typen, wird neu quantisiert (braucht eine genaue Quelle wie Q8_0); "incompatible" = andere Architektur. Liest nur Header.',
+      'Checks whether a GGUF from the models directory (e.g. an abliterated or fine-tuned model) runs with a Loom package as template: "copy" = same tensor layout, lossless; "requantize" = other types, gets requantized (needs a precise source such as Q8_0); "incompatible" = other architecture. Reads headers only.',
     inputSchema: obj(
       {
-        repo: str('Vorlage: Loom-Paket von loom-fun für dasselbe Basismodell.'),
-        preset: str('Preset der Vorlage, nötig bei mehreren.'),
-        source: str('Erste GGUF-Datei der Quelle relativ zum Modellverzeichnis (list_models, Feld "primary").'),
+        repo: str('Template: Loom package from loom-fun for the same base model.'),
+        preset: str('Preset of the template, needed when there are several.'),
+        source: str('First GGUF file of the source relative to the models directory (list_models, field "primary").'),
       },
       ['repo', 'source'],
     ),
@@ -538,16 +538,16 @@ export const tools = [
   },
   {
     name: 'convert_to_loom_package',
-    title: 'Eigene GGUF als Loom-Paket',
+    title: 'Convert own GGUF to Loom package',
     description:
-      'Baut als Job ein Loom-Paket aus einer eigenen GGUF mit einem loom-fun-Paket als Vorlage (erst check_loom_conversion). Die Qualität wird per KL-Divergenz gegen die Quelle geprüft; dafür muss das Modell in den freien Speicher passen (laufende Server vorher stoppen). Danach create_loom_server.',
+      'Builds a Loom package as a job from an own GGUF with a loom-fun package as template (run check_loom_conversion first). Quality is checked by KL divergence against the source; for that the model must fit into free memory (stop running servers first). Afterwards create_loom_server.',
     inputSchema: obj(
       {
-        repo: str('Vorlage: Loom-Paket von loom-fun.'),
-        preset: str('Preset der Vorlage, nötig bei mehreren.'),
-        source: str('Erste GGUF-Datei der Quelle relativ zum Modellverzeichnis.'),
-        name: str('Verzeichnisname unter loom/.'),
-        verify: bool('Qualitätsprüfung per KL-Divergenz (Standard: true).'),
+        repo: str('Template: Loom package from loom-fun.'),
+        preset: str('Preset of the template, needed when there are several.'),
+        source: str('First GGUF file of the source relative to the models directory.'),
+        name: str('Directory name under loom/.'),
+        verify: bool('Quality check by KL divergence (default: true).'),
       },
       ['repo', 'source', 'name'],
     ),
@@ -556,22 +556,22 @@ export const tools = [
   },
   {
     name: 'delete_loom_package',
-    title: 'Loom-Paket löschen',
+    title: 'Delete Loom package',
     description:
-      'Löscht ein installiertes Loom-Paket (Pfad aus list_loom_packages). Abgelehnt, solange ein Loom-Server es benutzt. GGUF-Dateien, die das Paket mit dem Modellbaum teilt, bleiben dort.',
-    inputSchema: obj({ path: str('Paketpfad, z. B. "loom/Qwen-Qwen4-35B-A3B".') }, ['path']),
+      'Deletes an installed Loom package (path from list_loom_packages). Refused while a Loom server uses it. GGUF files the package shares with the model tree stay there.',
+    inputSchema: obj({ path: str('Package path, e.g. "loom/Qwen-Qwen4-35B-A3B".') }, ['path']),
     annotations: DESTRUCTIVE,
     run: ({ path }, api) => api('DELETE', '/models/loom', { query: { path } }),
   },
   {
     name: 'delete_model',
-    title: 'Modell löschen',
+    title: 'Delete model',
     description:
-      'Löscht ein Modell (alle Shards) bzw. einen Projektor von der Platte. Wird es von einem Server benutzt, schlägt das fehl — außer mit force=true, dann werden diese Server vorher gestoppt.',
+      'Deletes a model (all parts) or a vision projector from disk. Fails when a server uses it — unless force=true, in which case those servers are stopped first.',
     inputSchema: obj(
       {
-        key: str('Der "key" einer Gruppe aus list_models oder der Pfad eines Projektors.'),
-        force: bool('Server, die das Modell benutzen, vorher stoppen.'),
+        key: str('The "key" of a group from list_models or the path of a vision projector.'),
+        force: bool('Stop the servers using the model first.'),
       },
       ['key'],
     ),
@@ -580,18 +580,18 @@ export const tools = [
   },
   {
     name: 'estimate_vram',
-    title: 'Speicherbedarf schätzen',
+    title: 'Estimate memory use',
     description:
-      'Schätzt den GPU-Speicherbedarf eines Modells für eine oder mehrere Kontextgrößen. Die Box hat bis zu 124 GiB gemeinsamen Speicher.',
+      'Estimates a model\'s GPU memory use for one or more context sizes. The box has up to 124 GiB of unified memory.',
     inputSchema: obj(
       {
-        path: str('GGUF relativ zum Modellverzeichnis: "primary" aus list_models.'),
+        path: str('GGUF relative to the models directory: "primary" from list_models.'),
         contexts: {
           type: 'array',
           items: { type: 'integer', minimum: 1 },
-          description: 'Kontextgrößen, z. B. [32768, 65536, 131072].',
+          description: 'Context sizes, e.g. [32768, 65536, 131072].',
         },
-        overhead: { type: 'number', minimum: 0, maximum: 64, description: 'Zuschlag in GiB, Standard 2.' },
+        overhead: { type: 'number', minimum: 0, maximum: 64, description: 'Overhead in GiB, default 2.' },
       },
       ['path'],
     ),
@@ -601,12 +601,12 @@ export const tools = [
   },
   {
     name: 'search_huggingface',
-    title: 'Hugging Face durchsuchen',
-    description: 'Sucht GGUF-Repositories auf Hugging Face.',
+    title: 'Search Hugging Face',
+    description: 'Searches GGUF repositories on Hugging Face.',
     inputSchema: obj(
       {
-        query: str('Suchbegriff, z. B. "Qwen3 GGUF".'),
-        limit: int('Höchstzahl Treffer, Standard 30.', { minimum: 1, maximum: 50 }),
+        query: str('Search term, e.g. "Qwen3 GGUF".'),
+        limit: int('Maximum number of results, default 30.', { minimum: 1, maximum: 50 }),
       },
       ['query'],
     ),
@@ -615,12 +615,12 @@ export const tools = [
   },
   {
     name: 'list_huggingface_files',
-    title: 'Dateien eines HF-Repos',
-    description: 'Listet die GGUF-Dateien eines Hugging-Face-Repositories, gruppiert nach Quantisierung, mit Größen.',
+    title: 'Files of a Hugging Face repository',
+    description: 'Lists the GGUF files of a Hugging Face repository, grouped by quantization, with sizes.',
     inputSchema: obj(
       {
-        repo: str('Repository, z. B. "unsloth/Qwen3-30B-A3B-GGUF".'),
-        revision: str('Branch oder Commit, Standard "main".'),
+        repo: str('Repository, e.g. "unsloth/Qwen3-30B-A3B-GGUF".'),
+        revision: str('Branch or commit, default "main".'),
       },
       ['repo'],
     ),
@@ -629,21 +629,21 @@ export const tools = [
   },
   {
     name: 'download_model',
-    title: 'Modell herunterladen',
+    title: 'Download model',
     description:
-      'Startet einen Download von Hugging Face als Hintergrund-Job. Bei mehrteiligen Modellen alle Shards angeben. Fortschritt mit get_job/wait_for_job verfolgen.',
+      'Starts a download from Hugging Face as a background job. For multi-part models, list all parts. Follow progress with get_job/wait_for_job.',
     inputSchema: obj(
       {
-        repo: str('Repository, z. B. "unsloth/Qwen3-30B-A3B-GGUF".'),
+        repo: str('Repository, e.g. "unsloth/Qwen3-30B-A3B-GGUF".'),
         include: {
           type: 'array',
           items: { type: 'string' },
           minItems: 1,
           maxItems: 500,
-          description: 'Exakte Dateipfade ("path") aus list_huggingface_files — keine Muster.',
+          description: 'Exact file paths ("path") from list_huggingface_files — no patterns.',
         },
-        revision: str('Branch oder Commit, Standard "main".'),
-        targetSubdir: str('Unterverzeichnis im Modellverzeichnis. Standard: aus dem Repo-Namen abgeleitet.'),
+        revision: str('Branch or commit, default "main".'),
+        targetSubdir: str('Subdirectory in the models directory. Default: derived from the repository name.'),
       },
       ['repo', 'include'],
     ),
@@ -652,9 +652,9 @@ export const tools = [
   },
   {
     name: 'resume_download',
-    title: 'Download fortsetzen',
-    description: 'Setzt einen abgebrochenen, fehlgeschlagenen oder unterbrochenen Modell-Download fort. Bereits geladene Teile bleiben erhalten.',
-    inputSchema: obj({ jobId: str('ID des alten Download-Jobs.') }, ['jobId']),
+    title: 'Resume download',
+    description: 'Resumes a cancelled, failed or interrupted model download. Parts already downloaded are kept.',
+    inputSchema: obj({ jobId: str('ID of the old download job.') }, ['jobId']),
     annotations: ONLINE_WRITE,
     run: ({ jobId }, api) => api('POST', `/models/downloads/${enc(jobId)}/resume`),
   },
@@ -662,18 +662,18 @@ export const tools = [
   /* -------------------------------- Media API -------------------------------- */
   {
     name: 'get_media_api',
-    title: 'Media API: Status',
+    title: 'Media API: status',
     description:
-      'Die Media API (Bild- und Videogenerierung: Qwen-Image-2512, Qwen-Image-Edit-2511, MiniMax-H3) auf einen Blick: Einstellungen, Container, Gesundheit, geladenes Modell, letzte Aufträge und Drift. Schlüssel erscheinen nur als Fingerabdruck; ändern lassen sie sich nur im Browser.',
+      'The Media API (image and video generation: Qwen-Image-2512, Qwen-Image-Edit-2511, MiniMax-H3) at a glance: settings, container, health, loaded model, recent jobs and drift. Keys appear only as fingerprints; they can be changed only in the browser.',
     inputSchema: obj(),
     annotations: READ,
     run: (_args, api) => api('GET', '/media'),
   },
   {
     name: 'configure_media_api',
-    title: 'Media API einstellen',
+    title: 'Configure Media API',
     description:
-      'Ändert einzelne, auch fortgeschrittene Einstellungen der Media API; nicht genannte bleiben. Ein laufender Container übernimmt sie erst, nachdem er ausdrücklich mit delete_server entfernt und mit create_media_api neu angelegt wurde.',
+      'Changes individual settings of the Media API, advanced ones included; settings not named stay. A running container picks them up only after it has been explicitly removed with delete_server and created again with create_media_api.',
     inputSchema: obj(mediaSettings),
     annotations: WRITE,
     async run(patch, api) {
@@ -687,14 +687,14 @@ export const tools = [
   },
   {
     name: 'create_media_api',
-    title: 'Media API starten',
+    title: 'Start Media API',
     description:
-      'Legt genau einen Media-API-Container an und startet ihn — dasselbe wie „Media API starten“ auf der Server-Seite: ohne Capabilities, Modelle schreibgeschützt, Schlüssel als Dateien. Nicht angegebene Werte kommen aus den gespeicherten Einstellungen; die angegebenen werden erst gespeichert, wenn der Container nachweislich läuft. Fehlende Schlüssel werden erzeugt, aber nie ausgegeben. Ein vorhandener Media-Container wird niemals direkt ersetzt: zuerst ausdrücklich delete_server aufrufen. Danach gelten start_server, stop_server, restart_server, delete_server, get_server_logs und get_server_health mit dem Container-Namen.',
+      'Creates exactly one Media API container and starts it — the same as “Start Media API” on the Servers page: no capabilities, models read-only, keys as files. Values not given come from the stored settings; the given ones are stored only once the container is verifiably running. Missing keys are generated but never returned. An existing media container is never replaced directly: call delete_server explicitly first. Afterwards start_server, stop_server, restart_server, delete_server, get_server_logs and get_server_health work with the container name.',
     inputSchema: obj({
-      name: str('Container-Name. Ohne Angabe: der gespeicherte, Standard "media-api".'),
-      port: port(`Host-Port. Ohne Angabe: der gespeicherte, Standard ${MEDIA_PORT}.`),
+      name: str('Container name. If omitted: the stored one, default "media-api".'),
+      port: port(`Host port. If omitted: the stored one, default ${MEDIA_PORT}.`),
       bindAddress: str(
-        'IPv4-Adresse, auf der der Port veröffentlicht wird: "127.0.0.1" nur diese Box (Standard), "0.0.0.0" im Netzwerk erreichbar.',
+        'IPv4 address on which the port is published: "127.0.0.1" this box only (default), "0.0.0.0" reachable on the network.',
       ),
     }),
     annotations: WRITE,
@@ -702,23 +702,23 @@ export const tools = [
   },
   {
     name: 'list_media_models',
-    title: 'Media-API-Modelle',
+    title: 'Media API models',
     description:
-      'Die kuratierten Modelle der Media API (Qwen-Image-2512, Qwen-Image-Edit-2511, MiniMax-H3) mit ihren Profilen — Aufgaben, geschätzter Speicherbedarf, Status —, welche vollständig auf der Platte liegen (auch je Aufgabe) und welche Dateien fehlen. Nicht unterstützte Profile nennen ihren Grund.',
-    inputSchema: obj({ refresh: bool('Neu einlesen statt den kurzen Cache zu nutzen.') }),
+      'The curated Media API models (Qwen-Image-2512, Qwen-Image-Edit-2511, MiniMax-H3) with their profiles — tasks, estimated memory use, status —, which are complete on disk (also per task) and which files are missing. Unsupported profiles state their reason.',
+    inputSchema: obj({ refresh: bool('Rescan instead of using the short-lived cache.') }),
     annotations: READ,
     run: ({ refresh }, api) => (refresh ? api('POST', '/media/models/refresh') : api('GET', '/media/models')),
   },
   {
     name: 'fetch_media_models',
-    title: 'Media-API-Modelle laden',
+    title: 'Download Media API models',
     description:
-      'Lädt die fehlenden Dateien eines Profils von den gepinnten Hugging-Face-Revisionen, als Hintergrund-Job in einem Wegwerf-Container; der Dienst behält seinen schreibgeschützten Mount und sieht die Dateien ohne Neustart. Ein Download zur Zeit. Fortschritt mit get_job/wait_for_job. Achtung, groß: Qwen-Profile um 40 GB, MiniMax-H3 deutlich mehr.',
+      'Downloads a profile\'s missing files from the pinned Hugging Face revisions, as a background job in a throwaway container; the service keeps its read-only mount and sees the files without a restart. One download at a time. Progress with get_job/wait_for_job. Caution, large: Qwen profiles around 40 GB, MiniMax-H3 considerably more.',
     inputSchema: obj(
       {
-        model: str('Modell-ID aus list_media_models, z. B. "qwen-image-2512".'),
-        profile: str('Profil-ID. Ohne Angabe: das Standardprofil des Modells.'),
-        task: str('Nur die Dateien für diese Aufgabe, z. B. "text-to-video" (spart bei MiniMax-H3 die Referenz-Partition).'),
+        model: str('Model ID from list_media_models, e.g. "qwen-image-2512".'),
+        profile: str('Profile ID. If omitted: the model\'s default profile.'),
+        task: str('Only the files for this task, e.g. "text-to-video" (saves the reference partition for MiniMax-H3).'),
       },
       ['model'],
     ),
@@ -727,14 +727,14 @@ export const tools = [
   },
   {
     name: 'remove_media_model',
-    title: 'Media-API-Modell löschen',
+    title: 'Delete Media API model',
     description:
-      'Löscht die Dateien eines Profils aus dem Modellverzeichnis der Media API — nur, was die Registry des Images diesem Profil zuordnet, samt Download-Resten. Dateien, die ein anderes vollständig vorhandenes Profil nutzt (gemeinsame Basis, VAE, Text-Encoder), bleiben. Abgelehnt, solange ein Download läuft oder der laufende Dienst einen offenen Auftrag mit dem Modell hat bzw. sich nicht fragen lässt. Mit dryRun=true nur zeigen, was gelöscht und was behalten würde.',
+      'Deletes a profile\'s files from the Media API models directory — only what the image\'s registry assigns to this profile, including download leftovers. Files used by another complete profile (shared base, VAE, text encoder) stay. Refused while a download runs or while the running service has an open job with the model or cannot be asked. With dryRun=true only shows what would be deleted and what kept.',
     inputSchema: obj(
       {
-        model: str('Modell-ID aus list_media_models, z. B. "qwen-image-2512".'),
-        profile: str('Profil-ID, z. B. "bf16".'),
-        dryRun: bool('Nur den Plan zeigen, nichts löschen.'),
+        model: str('Model ID from list_media_models, e.g. "qwen-image-2512".'),
+        profile: str('Profile ID, e.g. "bf16".'),
+        dryRun: bool('Only show the plan, delete nothing.'),
       },
       ['model', 'profile'],
     ),
@@ -746,9 +746,9 @@ export const tools = [
   },
   {
     name: 'resume_media_fetch',
-    title: 'Media-API-Download fortsetzen',
-    description: 'Setzt einen abgebrochenen, fehlgeschlagenen oder unterbrochenen Media-API-Download fort; Vorhandenes bleibt.',
-    inputSchema: obj({ jobId: str('ID des alten Download-Jobs.') }, ['jobId']),
+    title: 'Resume Media API download',
+    description: 'Resumes a cancelled, failed or interrupted Media API download; what is already there is kept.',
+    inputSchema: obj({ jobId: str('ID of the old download job.') }, ['jobId']),
     annotations: ONLINE_WRITE,
     run: ({ jobId }, api) => api('POST', `/media/fetch/${enc(jobId)}/resume`),
   },
@@ -756,41 +756,41 @@ export const tools = [
   /* --------------------------------- images --------------------------------- */
   {
     name: 'list_images',
-    title: 'Images auflisten',
-    description: 'Verfügbare Container-Images (llama-server-Backends wie vulkan-radv, rocm-10.2 und die Media API): lokal vorhanden oder nicht, Update verfügbar, erkannte Argumente.',
+    title: 'List images',
+    description: 'Available container images (llama-server backends such as vulkan-radv, rocm-10.2 and the Media API): present locally or not, update available, detected arguments.',
     inputSchema: obj(),
     annotations: READ,
     run: (_args, api) => api('GET', '/images'),
   },
   {
     name: 'pull_image',
-    title: 'Image laden',
-    description: 'Lädt ein Image bzw. dessen neueste Version als Hintergrund-Job. Laufende Container benutzen das neue Image erst nach replace.',
-    inputSchema: obj({ ref: image('Image-Referenz aus list_images.') }, ['ref']),
+    title: 'Pull image',
+    description: 'Pulls an image or its newest version as a background job. Running containers use the new image only after replace.',
+    inputSchema: obj({ ref: image('Image reference from list_images.') }, ['ref']),
     annotations: ONLINE_WRITE,
     run: ({ ref }, api) => api('POST', '/images/pull', { body: { ref } }),
   },
   {
     name: 'check_image_updates',
-    title: 'Image-Updates prüfen',
-    description: 'Fragt die Registry sofort nach neuen Builds aller Images.',
+    title: 'Check for image updates',
+    description: 'Asks the registry right away for new builds of all images.',
     inputSchema: obj(),
     annotations: ONLINE_READ,
     run: (_args, api) => api('POST', '/images/check-updates'),
   },
   {
     name: 'redetect_image_args',
-    title: 'Image-Argumente neu erkennen',
-    description: 'Ermittelt neu, wie das llama-server eines Images Flash Attention und no-mmap schreibt. Nur nötig, wenn Server mit einem Argumentfehler abbrechen.',
-    inputSchema: obj({ ref: image('Image-Referenz.') }, ['ref']),
+    title: 'Detect image arguments again',
+    description: 'Detects again how an image\'s llama-server spells flash attention and no-mmap. Only needed when servers abort with an argument error.',
+    inputSchema: obj({ ref: image('Image reference.') }, ['ref']),
     annotations: WRITE,
     run: ({ ref }, api) => api('POST', '/images/redetect', { query: { ref } }),
   },
   {
     name: 'delete_image',
-    title: 'Image löschen',
-    description: 'Entfernt ein lokales Image. Schlägt fehl, solange ein Container es benutzt.',
-    inputSchema: obj({ ref: image('Image-Referenz.') }, ['ref']),
+    title: 'Remove image',
+    description: 'Removes a local image. Fails while a container uses it.',
+    inputSchema: obj({ ref: image('Image reference.') }, ['ref']),
     annotations: DESTRUCTIVE,
     run: ({ ref }, api) => api('DELETE', '/images', { query: { ref } }),
   },
@@ -798,23 +798,23 @@ export const tools = [
   /* ---------------------------------- jobs ---------------------------------- */
   {
     name: 'list_jobs',
-    title: 'Jobs auflisten',
-    description: 'Hintergrund-Jobs: Downloads, Image-Pulls, Argumenterkennung, App-Updates. Neueste zuerst.',
+    title: 'List jobs',
+    description: 'Background jobs: downloads, image pulls, argument detection, app updates. Newest first.',
     inputSchema: obj({
-      type: str('Nur Jobs dieses Typs.', { enum: [...JOB_TYPE] }),
-      status: str('Nur Jobs mit diesem Status.', { enum: [...JOB_STATUS] }),
+      type: str('Only jobs of this type.', { enum: [...JOB_TYPE] }),
+      status: str('Only jobs with this status.', { enum: [...JOB_STATUS] }),
     }),
     annotations: READ,
     run: ({ type, status }, api) => api('GET', '/jobs', { query: { type, status } }),
   },
   {
     name: 'get_job',
-    title: 'Job-Details',
-    description: 'Status, Fortschritt und die letzten Log-Zeilen eines Jobs.',
+    title: 'Job details',
+    description: 'Status, progress and the last log lines of a job.',
     inputSchema: obj(
       {
-        id: str('Job-ID.'),
-        logTail: int('Anzahl Log-Zeilen, Standard 50.', { minimum: 0, maximum: 2000 }),
+        id: str('Job ID.'),
+        logTail: int('Number of log lines, default 50.', { minimum: 0, maximum: 2000 }),
       },
       ['id'],
     ),
@@ -826,14 +826,14 @@ export const tools = [
   },
   {
     name: 'wait_for_job',
-    title: 'Auf Job warten',
+    title: 'Wait for job',
     description:
-      'Wartet, bis ein Job fertig ist, höchstens timeoutSeconds lang, und gibt dann seinen Stand zurück. Bei langen Downloads mehrfach aufrufen.',
+      'Waits until a job has finished, at most timeoutSeconds, and then returns its state. Call repeatedly for long downloads.',
     inputSchema: obj(
       {
-        id: str('Job-ID.'),
+        id: str('Job ID.'),
         // Clients abort a tool call after about 60 s by default.
-        timeoutSeconds: int('Höchstens so lange warten, Standard 45.', { minimum: 1, maximum: 55 }),
+        timeoutSeconds: int('Wait at most this long, default 45.', { minimum: 1, maximum: 55 }),
       },
       ['id'],
     ),
@@ -852,9 +852,9 @@ export const tools = [
   },
   {
     name: 'cancel_job',
-    title: 'Job abbrechen',
-    description: 'Bricht einen laufenden oder wartenden Job ab bzw. entfernt einen fertigen aus der Liste.',
-    inputSchema: obj({ id: str('Job-ID.') }, ['id']),
+    title: 'Cancel job',
+    description: 'Cancels a running or queued job, or removes a finished one from the list.',
+    inputSchema: obj({ id: str('Job ID.') }, ['id']),
     annotations: DESTRUCTIVE,
     run: ({ id }, api) => api('DELETE', `/jobs/${enc(id)}`),
   },
@@ -862,18 +862,18 @@ export const tools = [
   /* --------------------------------- network --------------------------------- */
   {
     name: 'get_network',
-    title: 'Netzwerk und Firewall',
-    description: `Netzwerkschnittstellen, firewalld-Status und welche Ports die verwalteten Dienste brauchen — offen, nur für bestimmte Netze freigegeben oder zu. Neben dem Webinterface und jedem verwalteten Container stehen die Standardports ${standardPorts} immer auf der Liste.`,
+    title: 'Network and firewall',
+    description: `Network interfaces, firewalld status and which ports the managed services need — open, let through for certain networks only, or closed. Besides the web interface and every managed container, the default ports ${standardPorts} are always on the list.`,
     inputSchema: obj(),
     annotations: READ,
     run: (_args, api) => api('GET', '/network'),
   },
   {
     name: 'open_firewall_port',
-    title: 'Port öffnen',
-    description: `Öffnet einen Port in firewalld für alle — nur Ports verwalteter Dienste (get_network), darunter ${standardPorts}. Für RPC-Worker (ohne Authentifizierung) und die Media API (nur HTTP) lieber add_firewall_rule mit einem Quellnetz.`,
+    title: 'Open port',
+    description: `Opens a port in firewalld for everyone — only ports of managed services (get_network), among them ${standardPorts}. For RPC workers (no authentication) and the Media API (plain HTTP) prefer add_firewall_rule with a source network.`,
     inputSchema: obj(
-      { port: port('Port.'), protocol: str('Standard tcp.', { enum: ['tcp', 'udp'] }) },
+      { port: port('Port.'), protocol: str('Default tcp.', { enum: ['tcp', 'udp'] }) },
       ['port'],
     ),
     annotations: WRITE,
@@ -881,10 +881,10 @@ export const tools = [
   },
   {
     name: 'close_firewall_port',
-    title: 'Port schließen',
-    description: 'Schließt einen Port in firewalld. Nur für Ports, die zu einem verwalteten Dienst gehören.',
+    title: 'Close port',
+    description: 'Closes a port in firewalld. Only for ports that belong to a managed service.',
     inputSchema: obj(
-      { port: port('Port.'), protocol: str('Standard tcp.', { enum: ['tcp', 'udp'] }) },
+      { port: port('Port.'), protocol: str('Default tcp.', { enum: ['tcp', 'udp'] }) },
       ['port'],
     ),
     annotations: DESTRUCTIVE,
@@ -893,13 +893,13 @@ export const tools = [
   },
   {
     name: 'add_firewall_rule',
-    title: 'Port für ein Netz freigeben',
-    description: `Gibt einen Port eines verwalteten Dienstes nur für ein Quellnetz frei (firewalld rich rule), z. B. den RPC-Port für das Cluster-Netz oder ${MEDIA_PORT} für die Clients der Media API.`,
+    title: 'Allow port for a network',
+    description: `Lets a managed service's port through for one source network only (firewalld rich rule), e.g. the RPC port for the cluster network or ${MEDIA_PORT} for the Media API's clients.`,
     inputSchema: obj(
       {
         port: port('Port.'),
-        protocol: str('Standard tcp.', { enum: ['tcp', 'udp'] }),
-        source: str('Quelladresse oder Netz in CIDR-Schreibweise, z. B. "10.0.0.0/24".'),
+        protocol: str('Default tcp.', { enum: ['tcp', 'udp'] }),
+        source: str('Source address or network in CIDR notation, e.g. "10.0.0.0/24".'),
       },
       ['port', 'source'],
     ),
@@ -908,9 +908,9 @@ export const tools = [
   },
   {
     name: 'remove_firewall_rule',
-    title: 'Netzfreigabe entfernen',
-    description: 'Entfernt eine rich rule. Den genauen Text liefert get_network unter ports[].sources[].raw.',
-    inputSchema: obj({ rule: str('Die Regel im Wortlaut von firewalld.') }, ['rule']),
+    title: 'Remove network rule',
+    description: 'Removes a rich rule. get_network gives the exact text under ports[].sources[].raw.',
+    inputSchema: obj({ rule: str('The rule verbatim as firewalld prints it.') }, ['rule']),
     annotations: DESTRUCTIVE,
     run: ({ rule }, api) => api('DELETE', '/network/firewall/rules', { query: { rule } }),
   },
@@ -918,39 +918,39 @@ export const tools = [
   /* -------------------------------- settings -------------------------------- */
   {
     name: 'get_settings',
-    title: 'Einstellungen lesen',
-    description: 'Verzeichnisse, Standardwerte für neue Server, Download- und Image-Optionen. Der HF-Token wird nie ausgegeben, nur ob er gesetzt ist.',
+    title: 'Read settings',
+    description: 'Directories, defaults for new servers, download and image options. The Hugging Face token is never returned, only whether it is set.',
     inputSchema: obj(),
     annotations: READ,
     run: (_args, api) => api('GET', '/settings'),
   },
   {
     name: 'update_settings',
-    title: 'Einstellungen ändern',
-    description: 'Ändert einzelne Einstellungen; nicht genannte bleiben. bindAddress und port wirken erst nach restart_webui.',
+    title: 'Change settings',
+    description: 'Changes individual settings; settings not named stay. bindAddress and port take effect only after restart_webui.',
     inputSchema: obj({
-      modelsDir: str('Absoluter Pfad des GGUF-Modellverzeichnisses.'),
-      mediaModelsDir: str('Absoluter Pfad des Modellbaums der Media API (Standard ~/media-api-models).'),
-      bindAddress: str('Adresse, auf der das Webinterface lauscht.'),
-      port: port('Port des Webinterface.'),
-      defaultImage: image('Standard-Image für neue Server.'),
-      defaultCtxSize: int('Standard-Kontextgröße.', { minimum: 256, maximum: 4_000_000 }),
-      defaultGpuLayers: int('Standard-GPU-Layer.', { minimum: 0, maximum: 9999 }),
-      defaultThreads: int('Standard-Threads.', { minimum: 1, maximum: 512 }),
-      maxConcurrentDownloads: int('Parallele Downloads.', { minimum: 1, maximum: 3 }),
-      allowCustomImages: bool('Beliebige Image-Referenzen erlauben. Vollständiges Vertrauen: Media-Images bestimmen mit ihrem Code und ihren Registry-Profilen auch Prüfungen und Downloadquellen; Container bekommen zudem /dev/kfd.'),
-      imageCheckIntervalHours: int('Abstand der automatischen Image-Prüfung.', { minimum: 1, maximum: 168 }),
-      useHfTransfer: bool('hf_transfer für Downloads verwenden.'),
-      disableXet: bool('Xet abschalten, einfaches HTTPS erzwingen (hilft, wenn Downloads bei 0 % hängen).'),
-      hfToken: str('Hugging-Face-Token für gated Repositories. Wird gespeichert, aber nie wieder ausgegeben.'),
+      modelsDir: str('Absolute path of the GGUF models directory.'),
+      mediaModelsDir: str('Absolute path of the Media API model tree (default ~/media-api-models).'),
+      bindAddress: str('Address the web interface listens on.'),
+      port: port('Port of the web interface.'),
+      defaultImage: image('Default image for new servers.'),
+      defaultCtxSize: int('Default context size.', { minimum: 256, maximum: 4_000_000 }),
+      defaultGpuLayers: int('Default GPU layers.', { minimum: 0, maximum: 9999 }),
+      defaultThreads: int('Default threads.', { minimum: 1, maximum: 512 }),
+      maxConcurrentDownloads: int('Parallel downloads.', { minimum: 1, maximum: 3 }),
+      allowCustomImages: bool('Allow arbitrary image references. Full trust: media images also decide checks and download sources through their code and registry profiles; containers also get /dev/kfd.'),
+      imageCheckIntervalHours: int('Interval of the automatic image check.', { minimum: 1, maximum: 168 }),
+      useHfTransfer: bool('Use hf_transfer for downloads.'),
+      disableXet: bool('Turn off Xet and force plain HTTPS (helps when downloads hang at 0 %).'),
+      hfToken: str('Hugging Face token for gated repositories. Stored, but never returned again.'),
     }),
     annotations: WRITE,
     run: (patch, api) => api('PUT', '/settings', { body: patch }),
   },
   {
     name: 'clear_hf_token',
-    title: 'HF-Token entfernen',
-    description: 'Entfernt den gespeicherten Hugging-Face-Token.',
+    title: 'Remove Hugging Face token',
+    description: 'Removes the stored Hugging Face token.',
     inputSchema: obj(),
     annotations: DESTRUCTIVE,
     run: (_args, api) => api('DELETE', '/settings/hf-token'),
@@ -959,37 +959,37 @@ export const tools = [
   /* --------------------------------- updates --------------------------------- */
   {
     name: 'get_app_update_status',
-    title: 'App-Update-Status',
-    description: 'Ob für diese Anwendung (das Git-Repository) ein Update bereitliegt, und das Log des letzten Updates.',
+    title: 'App update status',
+    description: 'Whether an update is available for this application (the Git repository), when the remote was last checked (checkedAt), and the log of the last update.',
     inputSchema: obj(),
     annotations: READ,
     run: (_args, api) => api('GET', '/updates/app'),
   },
   {
     name: 'check_app_update',
-    title: 'Nach App-Update suchen',
-    description: 'Holt den neuesten Stand vom Git-Remote und vergleicht.',
+    title: 'Check for app update',
+    description: 'Fetches the latest state from the Git remote and compares.',
     inputSchema: obj(),
     annotations: ONLINE_READ,
     run: (_args, api) => api('POST', '/updates/app/check'),
   },
   {
     name: 'apply_app_update',
-    title: 'App-Update einspielen',
-    description: 'Spielt das Update als Job ein und startet den Dienst danach neu. Laufende Container bleiben unberührt; die MCP-Verbindung ist kurz weg.',
+    title: 'Apply app update',
+    description: 'Applies the update as a job and restarts the service afterwards. Running containers are not affected; the MCP connection is gone briefly.',
     inputSchema: obj(),
     annotations: { ...DESTRUCTIVE, openWorldHint: true },
     run: (_args, api) => api('POST', '/updates/app/apply'),
   },
 ]
 
-export const instructions = `Steuert eine AMD-Strix-Halo-Box (Ryzen AI Max, bis 124 GiB gemeinsamer Speicher für CPU und GPU): llama-server-Container für GGUF-Modelle, RPC-Worker für verteilte Inferenz, die Media API für Bild- und Videogenerierung, die Modellverzeichnisse, Images, Firewall und Einstellungen.
+export const instructions = `Controls an AMD Strix Halo box (Ryzen AI Max, up to 124 GiB of memory shared by CPU and GPU): llama-server containers for GGUF models, RPC workers for distributed inference, the Media API for image and video generation, the model directories, images, firewall and settings.
 
-Vorgehen:
-- Mit get_overview beginnen.
-- Modell starten: list_models → estimate_vram für die gewünschte Kontextgröße → create_llama_server (oder launch_profile) → get_server_health, bis das Modell geladen ist; bei Problemen get_server_logs.
-- Modell besorgen: search_huggingface → list_huggingface_files → download_model → wait_for_job.
-- Media API: get_media_api → list_media_models → fetch_media_models → wait_for_job → create_media_api. Nach configure_media_api einen vorhandenen Container ausdrücklich mit delete_server entfernen und dann neu anlegen; direktes Ersetzen ist absichtlich gesperrt. Modelle werden nur auf ausdrücklichen Aufruf geladen, und nur die kuratierten. Platz schafft remove_media_model (erst mit dryRun=true ansehen, was es löscht). Den API-Schlüssel der Media API bekommt ein Agent nie zu sehen; generieren lässt sich über ihre eigene API mit dem Schlüssel des Besitzers.
-- Downloads, Image-Pulls und Updates laufen als Jobs im Hintergrund; der Aufruf kehrt sofort mit der Job-ID zurück.
-- Flash Attention und no-mmap setzt die Box selbst; extraArgs normalerweise leer lassen.
-- Fehlermeldungen kommen auf Deutsch und nennen meist den Ausweg (z. B. welcher Server ein Modell benutzt).`
+Approach:
+- Start with get_overview.
+- Start a model: list_models → estimate_vram for the desired context size → create_llama_server (or launch_profile) → get_server_health until the model is loaded; on problems get_server_logs.
+- Get a model: search_huggingface → list_huggingface_files → download_model → wait_for_job.
+- Media API: get_media_api → list_media_models → fetch_media_models → wait_for_job → create_media_api. After configure_media_api, remove an existing container explicitly with delete_server and then create it again; replacing it directly is blocked on purpose. Models are downloaded only on an explicit call, and only the curated ones. remove_media_model frees space (look first with dryRun=true at what it deletes). An agent never gets to see the Media API's API key; generation goes through its own API with the owner's key.
+- Downloads, image pulls and updates run as background jobs; the call returns immediately with the job ID.
+- The box sets flash attention and no-mmap itself; normally leave extraArgs empty.
+- Error messages are in English and usually name the way out (e.g. which server uses a model).`

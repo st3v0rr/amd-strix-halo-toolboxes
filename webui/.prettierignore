@@ -1,0 +1,4 @@
+# Hand-formatted: one-line rules, grouped by purpose.
+*.css
+*.html
+dist/

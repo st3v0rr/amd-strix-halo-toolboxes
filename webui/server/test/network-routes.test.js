@@ -107,10 +107,10 @@ test('the media API port is listed and managed with nothing running, beside the 
   assert.equal(status, 200, JSON.stringify(body))
   const media = body.ports.find((p) => p.port === 8000)
   assert.equal(media.kind, 'media')
-  assert.equal(media.purpose, 'Media API (Standardport)')
+  assert.equal(media.purpose, 'Media API (default port)')
   assert.equal(media.running, false)
   assert.equal(media.open, false)
-  assert.match(media.detail, /API-Schlüssel/)
+  assert.match(media.detail, /API key/)
   for (const port of [8420, 50052]) assert.ok(body.ports.some((p) => p.port === port), String(port))
   assert.equal(body.ports.filter((p) => p.port === 8000).length, 1, 'listed once, as the media API')
   const ports = body.ports.map((p) => p.port)
@@ -152,10 +152,10 @@ test('8000 can be let through for one source network, shown with its port, and r
 test('a port no managed service claims stays untouchable', async () => {
   const open = await api('POST', '/network/firewall/ports', { body: { port: 9999 } })
   assert.equal(open.status, 409)
-  assert.match(open.body.error.message, /keinem verwalteten Dienst/)
+  assert.match(open.body.error.message, /no managed service/)
   const close = await api('DELETE', '/network/firewall/ports?port=9999&protocol=tcp')
   assert.equal(close.status, 409)
-  assert.match(close.body.error.message, /keinem verwalteten Dienst/)
+  assert.match(close.body.error.message, /no managed service/)
   const rule = await api('POST', '/network/firewall/rules', { body: { port: 9999, source: '10.7.7.0/24' } })
   assert.equal(rule.status, 409)
 })
@@ -176,7 +176,7 @@ test('an agent manages 8000 through the same routes', async () => {
   assert.equal(refused.body.result.isError, true)
   const refusedOpen = await rpc(4, 'open_firewall_port', { port: 9999 })
   assert.equal(refusedOpen.body.result.isError, true)
-  assert.match(refusedOpen.body.result.content[0].text, /keinem verwalteten Dienst/)
+  assert.match(refusedOpen.body.result.content[0].text, /no managed service/)
 })
 
 test('a media container on another port is managed there too, and says when a rule cannot help', async () => {
@@ -186,9 +186,9 @@ test('a media container on another port is managed there too, and says when a ru
 
   let entry = await portEntry(port)
   assert.equal(entry.kind, 'media')
-  assert.equal(entry.purpose, "Media API 'media-api'")
+  assert.equal(entry.purpose, 'Media API “media-api”')
   assert.equal(entry.loopbackOnly, true, 'published on 127.0.0.1 only')
-  assert.match(entry.detail, /bewirkt nichts/)
+  assert.match(entry.detail, /has no effect/)
   assert.ok(await portEntry(8000), 'the standard port stays listed')
 
   assert.equal((await api('DELETE', '/servers/media-api')).status, 200)
@@ -196,7 +196,7 @@ test('a media container on another port is managed there too, and says when a ru
   assert.equal(exposed.status, 201, JSON.stringify(exposed.body))
   entry = await portEntry(port)
   assert.equal(entry.loopbackOnly, false)
-  assert.match(entry.detail, /API-Schlüssel/)
+  assert.match(entry.detail, /API key/)
 
   const restricted = await api('POST', '/network/firewall/rules', { body: { port, source: '192.168.1.0/24' } })
   assert.equal(restricted.status, 200, JSON.stringify(restricted.body))

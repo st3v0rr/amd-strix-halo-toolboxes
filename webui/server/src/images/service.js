@@ -55,7 +55,7 @@ export async function describeImages(ctx) {
 export async function checkUpdates(ctx, { force = false } = {}) {
   const backoff = ctx.state.data.registryBackoffUntil
   if (!force && backoff && new Date(backoff) > new Date()) {
-    log.debug(`Registry-Prüfung übersprungen, Backoff bis ${backoff}`)
+    log.debug(`Registry check skipped, backoff until ${backoff}`)
     return { skipped: true, until: backoff }
   }
 
@@ -93,7 +93,7 @@ export async function checkUpdates(ctx, { force = false } = {}) {
 export function startPull(ctx, ref) {
   if (!isKnownRef(ref) && !ctx.settings.allowCustomImages) {
     throw badRequest(
-      'Dieses Image steht nicht im Katalog. Beliebige Images lassen sich in den Einstellungen freischalten.',
+      'This image is not in the catalog. Arbitrary images can be enabled in the settings.',
     )
   }
 
@@ -124,7 +124,7 @@ export function startPull(ctx, ref) {
             }
             if (code !== 0) {
               reject(
-                new AppError(502, 'pull_failed', `podman pull endete mit Code ${code}. Details im Job-Log.`),
+                new AppError(502, 'pull_failed', `podman pull ended with code ${code}. Details are in the job log.`),
               )
               return
             }
@@ -134,13 +134,13 @@ export function startPull(ctx, ref) {
             const id = await imageId(ref)
             await invalidateFeatureCache(ctx, id)
             await checkUpdates(ctx, { force: true }).catch(() => {})
-            appendLog('Pull abgeschlossen.')
+            appendLog('Pull complete.')
             resolve({ ref, id })
           },
         })
 
         child.on('error', (err) =>
-          reject(new AppError(500, 'pull_failed', `podman konnte nicht gestartet werden: ${err.message}`)),
+          reject(new AppError(500, 'pull_failed', `podman could not be started: ${err.message}`)),
         )
         onCancel(() => child.kill('SIGTERM'))
       }),
@@ -154,7 +154,7 @@ export async function deleteImage(ctx, ref) {
     throw new AppError(
       409,
       'conflict',
-      `Das Image wird von ${users.map((s) => `'${s.name}'`).join(', ')} verwendet.`,
+      `The image is used by ${users.map((s) => `“${s.name}”`).join(', ')}.`,
       { servers: users.map((s) => s.name) },
     )
   }
@@ -170,7 +170,7 @@ export async function deleteImage(ctx, ref) {
  */
 export function startUpdateScheduler(ctx) {
   const run = () => {
-    checkUpdates(ctx).catch((err) => log.debug(`Update-Prüfung fehlgeschlagen: ${err.message}`))
+    checkUpdates(ctx).catch((err) => log.debug(`Update check failed: ${err.message}`))
   }
 
   const first = setTimeout(run, FIRST_CHECK_MS)

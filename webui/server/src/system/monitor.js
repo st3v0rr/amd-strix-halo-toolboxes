@@ -71,7 +71,7 @@ export class Monitor extends EventEmitter {
           this.latest = sample
           this.emit('tick', sample)
         })
-        .catch((err) => log.debug(`Monitor-Tick fehlgeschlagen: ${err.message}`))
+        .catch((err) => log.debug(`Monitor tick failed: ${err.message}`))
     }, TICK_MS)
     this.timer.unref?.()
 

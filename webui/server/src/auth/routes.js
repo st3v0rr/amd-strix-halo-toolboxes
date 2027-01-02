@@ -25,17 +25,17 @@ const accountBody = z
       .string()
       .regex(USERNAME_RE, {
         message:
-          'Erlaubt sind Buchstaben, Ziffern und . _ - @ + (max. 64 Zeichen, keine Leerzeichen).',
+          'Allowed are letters, digits and . _ - @ + (at most 64 characters, no spaces).',
       })
       .optional(),
     newPassword: z
       .string()
-      .min(MIN_PASSWORD_LENGTH, { message: `Mindestens ${MIN_PASSWORD_LENGTH} Zeichen.` })
+      .min(MIN_PASSWORD_LENGTH, { message: `At least ${MIN_PASSWORD_LENGTH} characters.` })
       .max(1024)
       .optional(),
   })
   .refine((body) => body.username !== undefined || body.newPassword !== undefined, {
-    message: 'Es muss ein neuer Benutzername oder ein neues Passwort angegeben werden.',
+    message: 'A new username or a new password must be given.',
   })
 
 export function authRoutes(ctx) {
@@ -49,7 +49,7 @@ export function authRoutes(ctx) {
       const config = ctx.config.data
       if (!config.passwordHash) {
         throw badRequest(
-          'Es ist noch kein Passwort gesetzt. Führe webui/install.sh aus oder setze eines mit webui/scripts/shx-passwd.',
+          'No password is set yet. Run webui/install.sh or set one with webui/scripts/shx-passwd.',
         )
       }
 
@@ -60,8 +60,8 @@ export function authRoutes(ctx) {
 
       if (!userOk || !passOk) {
         login.noteFailure()
-        ctx.log.warn(`Fehlgeschlagener Anmeldeversuch von ${req.ip}`)
-        throw unauthorized('Benutzername oder Passwort ist falsch.')
+        ctx.log.warn(`Failed sign-in attempt from ${req.ip}`)
+        throw unauthorized('Username or password is wrong.')
       }
 
       login.noteSuccess()
@@ -96,8 +96,8 @@ export function authRoutes(ctx) {
         // Rate-limited like a login: this endpoint verifies a password too, so
         // it would otherwise be the softer way to guess one.
         login.noteFailure()
-        ctx.log.warn(`Fehlgeschlagene Kontoänderung von ${req.ip}`)
-        throw unauthorized('Das aktuelle Passwort ist falsch.')
+        ctx.log.warn(`Failed account change from ${req.ip}`)
+        throw unauthorized('The current password is wrong.')
       }
 
       // `config` is a live reference to the store's data, so anything we want
@@ -107,14 +107,14 @@ export function authRoutes(ctx) {
       const changingPassword = req.body.newPassword !== undefined
 
       const changed = [
-        username !== previousUsername ? 'Benutzername' : null,
-        changingPassword ? 'Passwort' : null,
+        username !== previousUsername ? 'Username' : null,
+        changingPassword ? 'Password' : null,
       ].filter(Boolean)
 
       // Resubmitting the unchanged name with no new password changes nothing.
       // Saying so beats invalidating every session for a no-op.
       if (changed.length === 0) {
-        throw badRequest('Es ändert sich nichts: Der Benutzername ist bereits so gesetzt.')
+        throw badRequest('Nothing changes: the username is already set to this.')
       }
 
       const hash = changingPassword ? await hashPassword(req.body.newPassword) : config.passwordHash
@@ -131,7 +131,7 @@ export function authRoutes(ctx) {
       })
       await ctx.config.flush()
 
-      ctx.log.info(`${changed.join(' und ')} geändert.`)
+      ctx.log.info(`${changed.join(' and ')} changed.`)
 
       // Every previously issued token is now older than credentialsChangedAt,
       // including this request's — so hand out a fresh one rather than logging
@@ -162,7 +162,7 @@ export function authRoutes(ctx) {
       unregisterSecret(old)
       registerSecret(secret)
       res.clearCookie(AUTH_COOKIE, { ...cookieOptions(req), maxAge: undefined })
-      ctx.log.info('JWT-Secret rotiert, alle Sitzungen wurden abgemeldet.')
+      ctx.log.info('JWT secret rotated, all sessions were signed out.')
       res.json({ ok: true })
     } catch (err) {
       next(err)

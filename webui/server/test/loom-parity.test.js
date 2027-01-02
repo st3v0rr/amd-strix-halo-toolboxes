@@ -83,7 +83,7 @@ test('every flag of the documented command is in ours', () => {
   const built = ours()
   const have = new Set(built.pairs.map(key))
   for (const pair of documented.pairs) {
-    assert.ok(have.has(key(pair)), `README verlangt "${key(pair)}", der Builder setzt es nicht`)
+    assert.ok(have.has(key(pair)), `README requires "${key(pair)}", the builder does not set it`)
   }
   assert.equal(built.image, documented.image, 'same image')
 })
@@ -107,6 +107,6 @@ test('every variable we set is one the entrypoint reads', () => {
   const envs = ours().pairs.filter(([flag]) => flag === '-e').map(([, value]) => value.split('=')[0])
   envs.push('LOOM_PRESET') // set only for a chosen preset
   for (const name of envs) {
-    assert.match(entrypoint, new RegExp(`\\$\\{?${name}\\b`), `entrypoint.sh liest ${name} nicht`)
+    assert.match(entrypoint, new RegExp(`\\$\\{?${name}\\b`), `entrypoint.sh does not read ${name}`)
   }
 })

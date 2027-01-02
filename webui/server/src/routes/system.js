@@ -61,12 +61,12 @@ export function systemRoutes(ctx) {
         error: {
           code: 'not_supervised',
           message:
-            'Der Dienst läuft nicht unter systemd — ein Neustart über die Oberfläche würde ihn beenden. Starte ihn von Hand neu.',
+            'The service is not running under systemd — a restart from the interface would stop it. Restart it by hand.',
         },
       })
     }
 
-    ctx.log.info(`Neustart über die Oberfläche angefordert (${running.length} laufende Jobs).`)
+    ctx.log.info(`Restart requested from the interface (${running.length} running jobs).`)
     res.json({ ok: true, interruptedJobs: running.map((j) => j.title) })
 
     // Let the response reach the browser before the process goes away.

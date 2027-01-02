@@ -117,14 +117,14 @@ export function checkLoomPackage(modelsDir, modelPath, preset = '', { anyPreset 
   const card = readCard(path.join(dir, CARD))
   if (!card) {
     throw failedDependency(
-      `Kein Loom-Paket unter ${rel}: dort fehlt eine lesbare model.json mit Presets. Pakete installiert loom-fetch.`,
+      `No Loom package at ${rel}: a readable model.json with presets is missing there. Packages are installed by loom-fetch.`,
     )
   }
   if (preset && !card.presets.includes(preset)) {
-    throw badRequest(`Das Paket hat kein Preset '${preset}'. Vorhanden: ${card.presets.join(', ')}.`)
+    throw badRequest(`The package has no preset “${preset}”. Available: ${card.presets.join(', ')}.`)
   }
   if (!preset && !anyPreset && card.presets.length > 1) {
-    throw badRequest(`Das Paket hat mehrere Presets (${card.presets.join(', ')}). Bitte eines wählen.`)
+    throw badRequest(`The package has several presets (${card.presets.join(', ')}). Choose one.`)
   }
   return { rel, id: card.id, presets: card.presets, preset: preset || '' }
 }

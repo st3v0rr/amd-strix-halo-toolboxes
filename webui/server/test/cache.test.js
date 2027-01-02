@@ -18,17 +18,17 @@ test('the guard refuses paths that would delete something else entirely', () => 
   // unexpected, or an empty format result collapsing into a short path. The
   // next statement after this check is a recursive delete.
   for (const bad of ['/', '/home', '/home/stefan', '', '  ']) {
-    assert.throws(() => assertSafeMountpoint(bad, VOLUME), /Unerwarteter Volume-Pfad/, bad)
+    assert.throws(() => assertSafeMountpoint(bad, VOLUME), /Unexpected volume path/, bad)
   }
 })
 
 test('a deep path that is not this volume is refused', () => {
   const other = '/home/stefan/.local/share/containers/storage/volumes/some-other-volume/_data'
-  assert.throws(() => assertSafeMountpoint(other, VOLUME), /Unerwarteter Volume-Pfad/)
+  assert.throws(() => assertSafeMountpoint(other, VOLUME), /Unexpected volume path/)
 })
 
 test('a relative path is refused even when it names the volume', () => {
-  assert.throws(() => assertSafeMountpoint(`a/b/c/${VOLUME}/_data`, VOLUME), /Unerwarteter/)
+  assert.throws(() => assertSafeMountpoint(`a/b/c/${VOLUME}/_data`, VOLUME), /Unexpected/)
 })
 
 test('readDisk reports a plausible filesystem for an existing directory', async () => {

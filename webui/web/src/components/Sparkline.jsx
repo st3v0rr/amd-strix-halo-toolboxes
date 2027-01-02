@@ -28,7 +28,7 @@ export function Sparkline({ values, max, height = 32, color = 'var(--accent)' })
       height={height}
       role="img"
       aria-hidden="true"
-      style={{ display: 'block' }}
+      className="sparkline"
     >
       <path d={area} fill={color} opacity="0.14" />
       <path d={line} fill="none" stroke={color} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />

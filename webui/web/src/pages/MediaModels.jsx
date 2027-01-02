@@ -5,23 +5,26 @@ import { Link } from 'react-router-dom'
 import { MEDIA_TASK_LABEL, mediaProfileState } from '../../../shared/media.js'
 import { del, get, post } from '../api/client.js'
 import { PageHead } from '../components/Layout.jsx'
-import { ConfirmDialog } from '../components/Modal.jsx'
+import { ConfirmDialog, Modal } from '../components/Modal.jsx'
 import { useToast } from '../components/Toast.jsx'
-import { formatBytes, formatDate } from '../components/format.js'
+import { formatBytes, formatDate, formatGB, plural } from '../components/format.js'
+import { QueryState } from '../components/ui.jsx'
 import { ModelDownloadQueue } from './ModelDownloadQueue.jsx'
+import { DeleteSummary } from './models/DeleteSummary.jsx'
+import { DiskSummary } from './models/DiskSummary.jsx'
 
 /**
- * The media API's model tree, as the llama.cpp page shows its own.
+ * The Media API's model tree, as the llama.cpp page shows its own.
  *
- * Only the curated models — Qwen-Image-2512, Qwen-Image-Edit-2511 and
- * MiniMax-H3 with their profiles — and only what the image's own registry says
- * about them: which files each profile needs, which are there, and why a
- * profile the stack cannot load is listed anyway. Nothing is fetched unless a
- * download is started and confirmed here; the fetch runs in a throwaway
- * container with the pinned revisions, and the service sees new files without
- * a restart. Deleting works the same way: the image decides which files belong
- * to a profile, keeps those another profile on disk still uses, and the page
- * shows that plan before anything goes.
+ * Only the curated models — image generation and editing, video generation,
+ * speech-to-text and speaker diarisation, with their profiles — and only what
+ * the image's own registry says about them: which files each profile needs
+ * and which are there. Nothing is downloaded unless a download is started and
+ * confirmed here; it runs in a throwaway container with the pinned revisions,
+ * and the service sees new files without a restart. Deleting works the same
+ * way: the image decides which files belong to a profile, keeps those another
+ * profile on disk still uses, and the page shows that plan before anything
+ * goes.
  *
  * Starting the service itself is on the Servers page, like every container.
  */
@@ -42,7 +45,7 @@ export function MediaModels() {
     mutationFn: () => post('/media/models/refresh'),
     onSuccess: (data) => {
       queryClient.setQueryData(['media-models'], data)
-      toast.success('Modellübersicht neu geprüft.')
+      toast.success('Model directory rescanned.')
     },
     onError: (err) => toast.error(err),
   })
@@ -50,14 +53,13 @@ export function MediaModels() {
   const fetchModel = useMutation({
     mutationFn: ({ model, profile }) => post('/media/fetch', { model, profile }),
     onSuccess: () => {
-      toast.success('Download gestartet — der Fortschritt steht in der Liste.')
+      toast.success('Download started — progress is shown under “Downloads”.')
       setPendingFetch(null)
-      queryClient.invalidateQueries({ queryKey: ['jobs', 'media-model-fetch'] })
+      queryClient.invalidateQueries({
+        queryKey: ['jobs', 'media-model-fetch'],
+      })
     },
-    onError: (err) => {
-      setPendingFetch(null)
-      toast.error(err)
-    },
+    onError: (err) => setPendingFetch((p) => (p ? { ...p, error: err.message } : p)),
   })
 
   const removeModel = useMutation({
@@ -66,15 +68,14 @@ export function MediaModels() {
     onSuccess: (res) => {
       const { files, partials, bytes } = res.result
       toast.success(
-        `${res.label}: ${files.length + partials.length} Datei(en) gelöscht, ${formatBytes(bytes)} frei.`,
+        `${res.label}: ${plural(files.length + partials.length, 'file')} deleted, ${formatBytes(bytes)} freed.`,
       )
       if (res.warning) toast.info(res.warning)
       setPendingRemove(null)
       queryClient.invalidateQueries({ queryKey: ['media-models'] })
     },
     onError: (err) => {
-      setPendingRemove(null)
-      toast.error(err)
+      setPendingRemove((p) => (p ? { ...p, error: err.message } : p))
       queryClient.invalidateQueries({ queryKey: ['media-models'] })
     },
   })
@@ -85,35 +86,40 @@ export function MediaModels() {
   return (
     <>
       <PageHead
-        title="MediaAPI-Modelle"
+        title="Media API models"
         description={
-          data
-            ? `Qwen-Image-2512, Qwen-Image-Edit-2511 und MiniMax-H3 in ${data.modelsDir}`
-            : 'Die kuratierten Modelle der Media API: Qwen-Image-2512, Qwen-Image-Edit-2511 und MiniMax-H3.'
+          data ? (
+            <>
+              Models the Media API uses for image and video generation and speech-to-text, in{' '}
+              <code>{data.modelsDir}</code>.
+            </>
+          ) : (
+            'Models the Media API uses for image and video generation and speech-to-text.'
+          )
         }
       >
         <button className="btn" type="button" onClick={() => refresh.mutate()} disabled={refresh.isPending}>
-          {refresh.isPending ? 'Liest ein …' : 'Neu einlesen'}
+          {refresh.isPending ? 'Rescanning…' : 'Rescan'}
         </button>
       </PageHead>
 
       {data ? (
-        <p className="small faint">
-          {data.source === 'container'
-            ? `Geprüft im laufenden Container ${data.container}`
-            : 'Geprüft mit dem Image'}
-          , {formatDate(data.checkedAt)}
-          {data.disk?.freeBytes != null
-            ? ` · ${formatBytes(data.disk.freeBytes)} von ${formatBytes(data.disk.totalBytes)} frei`
-            : ''}
-        </p>
+        <DiskSummary
+          prefix={`${
+            data.source === 'container'
+              ? `Checked in the running container “${data.container}”`
+              : 'Checked with the image'
+          }, ${formatDate(data.checkedAt)}`}
+          disk={data.disk}
+          entries={plural((data.models ?? []).length, 'model')}
+        />
       ) : null}
 
       {data?.running ? (
         <div className="alert alert-info small">
-          Übersicht und Downloads gelten für die gespeicherten Einstellungen ({data.image},{' '}
-          <code>{data.modelsDir}</code>). Der laufende Dienst nutzt noch {data.running.image},{' '}
-          <code>{data.running.modelsDir}</code> — neu anlegen übernimmt die neuen.
+          The overview and downloads apply to the saved settings ({data.image}, <code>{data.modelsDir}</code>
+          ). The running Media API still uses {data.running.image}, <code>{data.running.modelsDir}</code> —
+          recreating it applies the new ones.
         </div>
       ) : null}
 
@@ -123,50 +129,52 @@ export function MediaModels() {
         resumePath={(id) => `/media/fetch/${id}/resume`}
       />
 
-      {models.isError ? (
-        imageMissing ? (
-          <div className="alert alert-warn">
-            Das Image <code>{models.error.details.image}</code> liegt nicht lokal vor — ohne es lässt
-            sich nicht prüfen, welche Modelle da sind. <Link to="/images">Unter Images laden</Link>.
-          </div>
-        ) : (
-          <div className="alert alert-danger">{models.error.message}</div>
-        )
-      ) : models.isLoading ? (
-        <div className="empty">Wird geprüft …</div>
-      ) : (
-        <div className="card table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Modell / Profil</th>
-                <th>Status</th>
-                <th>Aufgaben</th>
-                <th className="right">Speicher</th>
-                <th aria-label="Aktionen" />
-              </tr>
-            </thead>
-            <tbody>
-              {data.models.map((model) => (
-                <ModelRows
-                  key={model.id}
-                  model={model}
-                  open={open}
-                  onToggle={(key) => setOpen((cur) => (cur === key ? null : key))}
-                  busy={fetchModel.isPending || removeModel.isPending}
-                  onFetch={(profile) => setPendingFetch({ model, profile })}
-                  onRemove={(profile) => setPendingRemove({ model, profile })}
-                />
-              ))}
-            </tbody>
-          </table>
+      {imageMissing ? (
+        <div className="alert alert-warn">
+          The image <code>{models.error.details.image}</code> is not available locally — without it, there is
+          no way to check which models are there. <Link to="/images">Pull it under Images</Link>.
         </div>
+      ) : (
+        <QueryState
+          query={models}
+          loading="Checking…"
+          isEmpty={(d) => (d.models ?? []).length === 0}
+          empty="The image lists none of the curated models. Use “Rescan” to check again."
+        >
+          <div className="card table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Model / profile</th>
+                  <th>Status</th>
+                  <th>Tasks</th>
+                  <th className="num">Memory (est.)</th>
+                  <th className="actions" aria-label="Actions" />
+                </tr>
+              </thead>
+              <tbody>
+                {(data?.models ?? []).map((model) => (
+                  <ModelRows
+                    key={model.id}
+                    model={model}
+                    open={open}
+                    onToggle={(key) => setOpen((cur) => (cur === key ? null : key))}
+                    busy={fetchModel.isPending || removeModel.isPending}
+                    onFetch={(profile) => setPendingFetch({ model, profile })}
+                    onRemove={(profile) => setPendingRemove({ model, profile })}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </QueryState>
       )}
 
       {pendingFetch ? (
         <ConfirmDialog
-          title="Modell laden"
-          confirmLabel="Laden"
+          title="Download model"
+          confirmLabel="Download"
+          busyLabel="Starting…"
           busy={fetchModel.isPending}
           message={
             <div className="stack-sm">
@@ -174,17 +182,23 @@ export function MediaModels() {
                 <strong>
                   {pendingFetch.model.label} · {pendingFetch.profile.label}
                 </strong>{' '}
-                — {pendingFetch.profile.missing?.length ?? 0} fehlende Datei(en) von den gepinnten
-                Hugging-Face-Revisionen.
+                — {plural(pendingFetch.profile.missing?.length ?? 0, 'missing file')} from the pinned Hugging
+                Face revisions.
               </p>
               <p className="small muted">
-                Große Downloads: die Qwen-Profile um 40 GB, MiniMax-H3 deutlich mehr. Vorher wird
-                der freie Platz geprüft; ein abgebrochener Download lässt sich fortsetzen.
+                Large downloads: an image model is around 40 GB, a video model considerably more. Free space
+                is checked first; a cancelled download can be resumed.
               </p>
+              {pendingFetch.error ? (
+                <div className="alert alert-danger small">{pendingFetch.error}</div>
+              ) : null}
             </div>
           }
           onConfirm={() =>
-            fetchModel.mutate({ model: pendingFetch.model.id, profile: pendingFetch.profile.id })
+            fetchModel.mutate({
+              model: pendingFetch.model.id,
+              profile: pendingFetch.profile.id,
+            })
           }
           onClose={() => setPendingFetch(null)}
         />
@@ -194,9 +208,13 @@ export function MediaModels() {
         <RemoveDialog
           model={pendingRemove.model}
           profile={pendingRemove.profile}
+          error={pendingRemove.error}
           busy={removeModel.isPending}
           onConfirm={() =>
-            removeModel.mutate({ model: pendingRemove.model.id, profile: pendingRemove.profile.id })
+            removeModel.mutate({
+              model: pendingRemove.model.id,
+              profile: pendingRemove.profile.id,
+            })
           }
           onClose={() => setPendingRemove(null)}
         />
@@ -211,7 +229,7 @@ function ModelRows({ model, open, onToggle, busy, onFetch, onRemove }) {
       <tr>
         <td colSpan={5}>
           <strong>{model.label}</strong> <span className="small faint">{model.description}</span>
-          {model.license ? <div className="small faint">Lizenz: {model.license}</div> : null}
+          {model.license ? <div className="small faint">Licence: {model.license}</div> : null}
         </td>
       </tr>
       {model.profiles.map((profile) => {
@@ -239,88 +257,83 @@ function ModelRows({ model, open, onToggle, busy, onFetch, onRemove }) {
  * partial profile gets the button and the server explains if the image is too old.
  */
 function canOfferRemove(profile, state) {
-  if (state.key === 'unsupported') return false
   if (profile.removable !== undefined) return profile.removable || Boolean(profile.shared_with?.length)
   return state.key === 'ready' || state.key === 'partial'
 }
 
 function ProfileRow({ profile, state, expanded, onToggle, busy, onFetch, onRemove }) {
-  const unsupported = state.key === 'unsupported'
   const shared = profile.shared_with ?? []
+  const noSource = profile.downloadable === false
+  const allShared = profile.removable === false
   return (
     <>
       <tr>
-        <td style={{ paddingLeft: '1.5rem' }}>
+        <td className="indent">
           {profile.label}
           {profile.default ? (
-            <span className="badge badge-info" style={{ marginLeft: '0.4rem' }}>
-              Standard
-            </span>
-          ) : null}
-          {profile.status === 'experimental' ? (
-            <span className="badge badge-warn" style={{ marginLeft: '0.4rem' }}>
-              experimentell
-            </span>
+            <>
+              {' '}
+              <span className="badge badge-info">Default</span>
+            </>
           ) : null}
           <div className="small faint mono">{profile.id}</div>
         </td>
         <td>
           <span className={`badge ${state.badge}`}>{state.label}</span>
-          {!unsupported && profile.missing?.length ? (
-            <div className="small faint">{profile.missing.length} fehlt</div>
+          {profile.missing?.length ? (
+            <div className="small faint">{plural(profile.missing.length, 'file')} missing</div>
           ) : null}
         </td>
         <td className="small">
-          {unsupported
-            ? '–'
-            : profile.tasks.map((t) => (
-                <span
-                  key={t}
-                  className={`badge ${profile.tasks_available?.[t] ? 'badge-ok' : ''}`}
-                  style={{ marginRight: '0.25rem' }}
-                  title={profile.tasks_available?.[t] ? 'bereit' : 'Dateien fehlen'}
-                >
-                  {MEDIA_TASK_LABEL[t] ?? t}
-                </span>
-              ))}
+          {profile.tasks.map((t) => (
+            <span
+              key={t}
+              className={`badge ${profile.tasks_available?.[t] ? 'badge-ok' : ''}`}
+              title={profile.tasks_available?.[t] ? 'Ready' : 'Files missing'}
+            >
+              {MEDIA_TASK_LABEL[t] ?? t}
+            </span>
+          ))}
         </td>
-        <td className="right small mono nowrap">
-          {unsupported || !profile.estimated_memory_gb ? '–' : `≈ ${profile.estimated_memory_gb} GB`}
-        </td>
-        <td>
-          <div className="row" style={{ justifyContent: 'flex-end' }}>
-            {unsupported || profile.missing?.length ? (
-              <button type="button" className="btn btn-sm btn-ghost" onClick={onToggle}>
-                {expanded ? 'Details aus' : 'Details'}
-              </button>
-            ) : null}
-            {!unsupported && !profile.available ? (
+        <td className="num">{formatGB(profile.estimated_memory_gb || null)}</td>
+        <td className="actions">
+          <div className="row-end">
+            {profile.missing?.length ? (
               <button
                 type="button"
-                className="btn btn-sm btn-primary"
-                disabled={busy || profile.downloadable === false}
-                title={profile.downloadable === false ? 'Eine Datei hat keine Download-Quelle' : undefined}
-                onClick={onFetch}
+                className="btn btn-sm btn-ghost"
+                aria-expanded={expanded}
+                onClick={onToggle}
               >
-                Laden
+                {expanded ? 'Hide details' : 'Details'}
               </button>
+            ) : null}
+            {/* Not supported: the image cannot run it, so there is nothing to download it for. */}
+            {!profile.available && state.key !== 'unsupported' ? (
+              <>
+                {noSource ? <span className="small faint">No download source</span> : null}
+                <button type="button" className="btn btn-sm" disabled={busy || noSource} onClick={onFetch}>
+                  Download
+                </button>
+              </>
             ) : null}
             {canOfferRemove(profile, state) ? (
-              <button
-                type="button"
-                className="btn btn-sm btn-danger"
-                disabled={busy || profile.removable === false}
-                title={
-                  profile.removable === false
-                    ? `Alles davon nutzt auch ${shared.join(', ')} — erst dort löschen.`
-                    : profile.removable_bytes
-                      ? `Gibt etwa ${formatBytes(profile.removable_bytes)} frei`
+              <>
+                {allShared ? <span className="small faint">Also used by {shared.join(', ')}</span> : null}
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  disabled={busy || allShared}
+                  title={
+                    profile.removable_bytes
+                      ? `Frees about ${formatBytes(profile.removable_bytes)}`
                       : undefined
-                }
-                onClick={onRemove}
-              >
-                Löschen
-              </button>
+                  }
+                  onClick={onRemove}
+                >
+                  Delete
+                </button>
+              </>
             ) : null}
           </div>
         </td>
@@ -328,19 +341,13 @@ function ProfileRow({ profile, state, expanded, onToggle, busy, onFetch, onRemov
       {expanded ? (
         <tr>
           <td colSpan={5} className="small">
-            {unsupported ? (
-              <span className="faint">{profile.reason}</span>
-            ) : (
-              <>
-                {profile.description ? <p className="faint">{profile.description}</p> : null}
-                <div className="faint">Fehlt:</div>
-                <ul className="mono" style={{ margin: 0 }}>
-                  {profile.missing.map((m) => (
-                    <li key={m}>{m}</li>
-                  ))}
-                </ul>
-              </>
-            )}
+            {profile.description ? <p className="faint">{profile.description}</p> : null}
+            <div className="faint">Missing:</div>
+            <ul className="list-plain mono">
+              {profile.missing.map((m) => (
+                <li key={m}>{m}</li>
+              ))}
+            </ul>
           </td>
         </tr>
       ) : null}
@@ -349,11 +356,14 @@ function ProfileRow({ profile, state, expanded, onToggle, busy, onFetch, onRemov
 }
 
 /**
- * The confirmation for a removal, with the image's own dry run: what goes,
+ * The confirmation for a deletion, with the image's own dry run: what goes,
  * what stays because another profile uses it, and whether the running
  * service or a download stands in the way.
+ *
+ * A Modal rather than ConfirmDialog: the button must stay disabled while the
+ * plan loads or something blocks it, without claiming "Deleting…".
  */
-function RemoveDialog({ model, profile, busy, onConfirm, onClose }) {
+function RemoveDialog({ model, profile, error, busy, onConfirm, onClose }) {
   const plan = useQuery({
     queryKey: ['media-removal', model.id, profile.id],
     queryFn: () =>
@@ -370,61 +380,76 @@ function RemoveDialog({ model, profile, busy, onConfirm, onClose }) {
   }
   const blocked = plan.isError ? plan.error.message : data?.blocked
   const nothing = data && files.length === 0
+  const name = `${model.label} · ${profile.label}`
 
   return (
-    <ConfirmDialog
-      title="Modell löschen"
-      confirmLabel="Löschen"
-      danger
-      busy={busy || plan.isLoading || Boolean(blocked) || Boolean(nothing)}
-      message={
+    <Modal
+      title="Delete model"
+      onClose={busy ? () => {} : onClose}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger"
+            onClick={onConfirm}
+            disabled={busy || !data || Boolean(blocked) || Boolean(nothing)}
+          >
+            {busy ? 'Deleting…' : 'Delete'}
+          </button>
+        </>
+      }
+    >
+      {plan.isLoading ? (
         <div className="stack-sm">
           <p>
-            <strong>
-              {model.label} · {profile.label}
-            </strong>{' '}
-            aus dem Modellverzeichnis löschen?
+            <strong>{name}</strong>
           </p>
-          {plan.isLoading ? <p className="small faint">Prüft, welche Dateien dazugehören …</p> : null}
-          {data ? (
-            nothing ? (
-              <p className="small">Nichts zu löschen — alles davon nutzt noch ein anderes Profil.</p>
-            ) : (
-              <>
-                <p className="small">
-                  {data.plan.files.length} Datei(en)
-                  {data.plan.partials.length ? ` und ${data.plan.partials.length} Download-Rest(e)` : ''}, zusammen{' '}
-                  {formatBytes(data.plan.bytes)}.
-                </p>
-                <details className="small">
-                  <summary>Dateien</summary>
-                  <ul className="mono" style={{ margin: 0 }}>
-                    {files.map((f) => (
-                      <li key={f}>{f}</li>
-                    ))}
-                  </ul>
-                </details>
-              </>
-            )
-          ) : null}
-          {keptBy.size ? (
-            <p className="small muted">
-              Bleiben, weil sie noch gebraucht werden:{' '}
-              {[...keptBy].map(([user, n]) => `${n} Datei(en) von ${user}`).join(', ')}.
-            </p>
-          ) : null}
-          {data?.plan.skipped.length ? (
-            <p className="small muted">
-              Nicht angefasst (außerhalb des Modellverzeichnisses oder ein Link):{' '}
-              {data.plan.skipped.map((s) => s.path).join(', ')}.
-            </p>
-          ) : null}
-          {data?.warning ? <div className="alert alert-warn small">{data.warning}</div> : null}
-          {blocked ? <div className="alert alert-danger small">{blocked}</div> : null}
+          <p className="small faint">Checking which files belong to it…</p>
         </div>
-      }
-      onConfirm={onConfirm}
-      onClose={onClose}
-    />
+      ) : nothing ? (
+        <div className="stack-sm">
+          <p>
+            <strong>{name}</strong>
+          </p>
+          <p className="small">Nothing to delete — another profile still uses all of it.</p>
+        </div>
+      ) : (
+        <DeleteSummary name={name} files={data ? files.length : undefined} bytes={data?.plan.bytes}>
+          {data?.plan.partials.length ? (
+            <p className="small muted">Including {plural(data.plan.partials.length, 'partial download')}.</p>
+          ) : null}
+          {files.length ? (
+            <details className="small">
+              <summary>Files</summary>
+              <ul className="list-plain mono">
+                {files.map((f) => (
+                  <li key={f}>{f}</li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+        </DeleteSummary>
+      )}
+      <div className="stack-sm mt-3">
+        {keptBy.size ? (
+          <p className="small muted">
+            Kept because they are still needed:{' '}
+            {[...keptBy].map(([user, n]) => `${plural(n, 'file')} of ${user}`).join(', ')}.
+          </p>
+        ) : null}
+        {data?.plan.skipped.length ? (
+          <p className="small muted">
+            Left alone (outside the model directory, or a link):{' '}
+            {data.plan.skipped.map((s) => s.path).join(', ')}.
+          </p>
+        ) : null}
+        {data?.warning ? <div className="alert alert-warn small">{data.warning}</div> : null}
+        {blocked ? <div className="alert alert-danger small">{blocked}</div> : null}
+        {error ? <div className="alert alert-danger small">{error}</div> : null}
+      </div>
+    </Modal>
   )
 }

@@ -37,7 +37,7 @@ export async function reconcile(ctx, { stagger = STAGGER_MS } = {}) {
   try {
     existing = await listServers()
   } catch (err) {
-    log.warn(`Autostart übersprungen, podman nicht erreichbar: ${err.message}`)
+    log.warn(`Autostart skipped, podman not reachable: ${err.message}`)
     const names = [...profiles.map((p) => p.name), ...(media ? [media.name] : [])]
     return { started, skipped, failed: names.map((name) => ({ name, error: err.message })) }
   }
@@ -48,7 +48,7 @@ export async function reconcile(ctx, { stagger = STAGGER_MS } = {}) {
     const container = existing.find((s) => s.name === profile.name)
     try {
       if (container?.running) {
-        skipped.push({ name: profile.name, reason: 'läuft bereits' })
+        skipped.push({ name: profile.name, reason: 'already running' })
         continue
       }
 
@@ -57,17 +57,17 @@ export async function reconcile(ctx, { stagger = STAGGER_MS } = {}) {
       if (container) {
         // Present but stopped — a plain start preserves its configuration.
         await startServer(ctx, profile.name)
-        started.push({ name: profile.name, action: 'gestartet' })
+        started.push({ name: profile.name, action: 'started' })
       } else {
         await createServer(ctx, specFromProfile(profile))
-        started.push({ name: profile.name, action: 'neu angelegt' })
+        started.push({ name: profile.name, action: 'created' })
       }
-      log.info(`Autostart: Profil '${profile.name}' ist oben.`)
+      log.info(`Autostart: profile “${profile.name}” is up.`)
     } catch (err) {
       // A failed profile is recorded and shown on the dashboard rather than
       // retried in a loop — a missing model or image will not fix itself.
       failed.push({ name: profile.name, error: err.message })
-      log.warn(`Autostart für '${profile.name}' fehlgeschlagen: ${err.message}`)
+      log.warn(`Autostart of “${profile.name}” failed: ${err.message}`)
     }
   }
 
@@ -77,18 +77,18 @@ export async function reconcile(ctx, { stagger = STAGGER_MS } = {}) {
     const container = existing.find((s) => s.name === media.name && s.role === ROLE.media)
     try {
       if (container?.running) {
-        skipped.push({ name: media.name, reason: 'läuft bereits' })
+        skipped.push({ name: media.name, reason: 'already running' })
       } else if (container) {
         await startServer(ctx, media.name)
-        started.push({ name: media.name, action: 'gestartet' })
+        started.push({ name: media.name, action: 'started' })
       } else {
         await createMediaServer(ctx)
-        started.push({ name: media.name, action: 'neu angelegt' })
+        started.push({ name: media.name, action: 'created' })
       }
-      log.info(`Autostart: Media API '${media.name}' ist oben.`)
+      log.info(`Autostart: Media API “${media.name}” is up.`)
     } catch (err) {
       failed.push({ name: media.name, error: err.message })
-      log.warn(`Autostart der Media API '${media.name}' fehlgeschlagen: ${err.message}`)
+      log.warn(`Autostart of the Media API “${media.name}” failed: ${err.message}`)
     }
   }
 
@@ -107,7 +107,7 @@ export function lastReconcile() {
 /** Schedule the boot-time pass. */
 export function scheduleReconcile(ctx) {
   const timer = setTimeout(() => {
-    reconcile(ctx).catch((err) => log.warn('Autostart fehlgeschlagen', err))
+    reconcile(ctx).catch((err) => log.warn('Autostart failed', err))
   }, BOOT_DELAY_MS)
   timer.unref?.()
   return () => clearTimeout(timer)

@@ -1,15 +1,19 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
 
 import { del, get, post } from '../api/client.js'
 import { PageHead } from '../components/Layout.jsx'
-import { ConfirmDialog } from '../components/Modal.jsx'
 import { useToast } from '../components/Toast.jsx'
+import { QueryState } from '../components/ui.jsx'
 import { formatDate, shortImage } from '../components/format.js'
 import { StartMediaApiDialog } from './StartMediaApiDialog.jsx'
 import { StartRpcWorkerDialog } from './StartRpcWorkerDialog.jsx'
 import { StartServerDialog } from './StartServerDialog.jsx'
+import { RemoveServerDialog } from './servers/RemoveServerDialog.jsx'
+import { ServerModelCell, ServerNameCell } from './servers/ServerCells.jsx'
+import { hostPortLabel } from './servers/endpoint.js'
+
+const VERB_DONE = { start: 'started', stop: 'stopped', restart: 'restarted' }
 
 export function Servers() {
   const toast = useToast()
@@ -17,7 +21,7 @@ export function Servers() {
   const [starting, setStarting] = useState(false)
   const [startingRpc, setStartingRpc] = useState(false)
   const [startingMedia, setStartingMedia] = useState(false)
-  const [pendingDelete, setPendingDelete] = useState(null)
+  const [pendingRemove, setPendingRemove] = useState(null)
 
   const servers = useQuery({
     queryKey: ['servers'],
@@ -28,8 +32,7 @@ export function Servers() {
   const action = useMutation({
     mutationFn: ({ name, verb }) => post(`/servers/${encodeURIComponent(name)}/${verb}`),
     onSuccess: (_data, { name, verb }) => {
-      const label = { start: 'gestartet', stop: 'gestoppt', restart: 'neu gestartet' }[verb]
-      toast.success(`'${name}' ${label}.`)
+      toast.success(`Server “${name}” ${VERB_DONE[verb]}.`)
       queryClient.invalidateQueries({ queryKey: ['servers'] })
     },
     onError: (err) => toast.error(err),
@@ -38,160 +41,98 @@ export function Servers() {
   const remove = useMutation({
     mutationFn: (name) => del(`/servers/${encodeURIComponent(name)}`),
     onSuccess: (_data, name) => {
-      toast.success(`'${name}' entfernt.`)
-      setPendingDelete(null)
+      toast.success(`Server “${name}” removed.`)
+      setPendingRemove(null)
       queryClient.invalidateQueries({ queryKey: ['servers'] })
     },
     onError: (err) => toast.error(err),
   })
 
-  const list = servers.data?.servers ?? []
-
   return (
     <>
       <PageHead
-        title="Server"
-        description="Container, die über dieses Interface angelegt wurden."
+        title="Servers"
+        description="The servers started from this interface: llama-server and Loom, RPC workers and the Media API."
       >
         <button className="btn" type="button" onClick={() => setStartingRpc(true)}>
-          RPC-Worker starten
+          Start RPC worker
         </button>
-        {/* The things you actually start here, side by side. */}
-        <button className="btn btn-primary" type="button" onClick={() => setStartingMedia(true)}>
-          Media API starten
+        <button className="btn" type="button" onClick={() => setStartingMedia(true)}>
+          Start Media API
         </button>
         <button className="btn btn-primary" type="button" onClick={() => setStarting(true)}>
-          LLM-Server starten
+          Start server
         </button>
       </PageHead>
 
-      {servers.isError ? (
-        <div className="alert alert-danger">{servers.error.message}</div>
-      ) : servers.isLoading ? (
-        <div className="empty">Wird geladen …</div>
-      ) : list.length === 0 ? (
-        <div className="empty">
-          Noch kein Server angelegt. Über „LLM-Server starten“ geht es los — mit llama.cpp oder Loom.
-        </div>
-      ) : (
-        <div className="card table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Modell</th>
-                <th>Image</th>
-                <th>Port</th>
-                <th>Angelegt</th>
-                <th aria-label="Aktionen" />
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((server) => (
-                <tr key={server.name}>
-                  <td>
-                    <div className="row">
-                      <span
-                        className={`dot ${server.running ? 'dot-ok' : server.state === 'exited' ? 'dot-danger' : 'dot-warn'}`}
-                        title={server.status}
-                      />
-                      <Link to={`/servers/${encodeURIComponent(server.name)}`}>{server.name}</Link>
-                      {server.role === 'rpc' ? (
-                        <span className="badge badge-info">RPC</span>
-                      ) : server.role === 'media' ? (
-                        <span className="badge badge-info">Media API</span>
-                      ) : server.engine === 'loom' ? (
-                        <span className="badge badge-info">Loom</span>
-                      ) : null}
-                    </div>
-                    <span className="small faint">{server.status}</span>
-                  </td>
-                  <td className="small mono" style={{ maxWidth: 280 }}>
-                    {server.role === 'rpc' ? (
-                      <span className="faint">GPU-Worker</span>
-                    ) : server.role === 'media' ? (
-                      <span className="faint">Bild- und Videogenerierung per API</span>
-                    ) : (
-                      <span
-                        className="truncate"
-                        title={server.modelPath}
-                        style={{ display: 'block' }}
-                      >
-                        {server.modelPath ?? '–'}
-                      </span>
-                    )}
-                    {server.rpcPeers?.length ? (
-                      <span className="small faint" title={server.rpcPeers.join(', ')}>
-                        + {server.rpcPeers.length} RPC-Knoten
-                      </span>
-                    ) : null}
-                  </td>
-                  <td className="small">{shortImage(server.image)}</td>
-                  <td className="small mono">
-                    {/* The media API publishes on one address — loopback unless exposed. */}
-                    {server.role === 'media' && server.bindAddress && server.bindAddress !== '0.0.0.0'
-                      ? `${server.bindAddress}:`
-                      : ''}
-                    {server.hostPort ?? '–'}
-                  </td>
-                  <td className="small faint nowrap">{formatDate(server.createdAt)}</td>
-                  <td>
-                    <div className="row wrap" style={{ justifyContent: 'flex-end' }}>
-                      {server.running ? (
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          disabled={action.isPending}
-                          onClick={() => action.mutate({ name: server.name, verb: 'stop' })}
-                        >
-                          Stoppen
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          disabled={action.isPending}
-                          onClick={() => action.mutate({ name: server.name, verb: 'start' })}
-                        >
-                          Starten
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-danger"
-                        onClick={() => setPendingDelete(server.name)}
-                      >
-                        Entfernen
-                      </button>
-                    </div>
-                  </td>
+      <QueryState
+        query={servers}
+        isEmpty={(data) => (data.servers ?? []).length === 0}
+        empty="No servers yet. Use “Start server” to start one with llama.cpp or Loom."
+      >
+        {(data) => (
+          <div className="card table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Model</th>
+                  <th>Image</th>
+                  <th className="num">Host port</th>
+                  <th>Created</th>
+                  <th className="actions" aria-label="Actions" />
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+              </thead>
+              <tbody>
+                {data.servers.map((server) => (
+                  <tr key={server.name}>
+                    <ServerNameCell server={server} showState />
+                    <ServerModelCell server={server} />
+                    <td className="small">{shortImage(server.image)}</td>
+                    <td className="num">{hostPortLabel(server)}</td>
+                    <td className="small faint nowrap">{formatDate(server.createdAt)}</td>
+                    <td className="actions">
+                      <div className="row-end">
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={action.isPending}
+                          onClick={() =>
+                            action.mutate({
+                              name: server.name,
+                              verb: server.running ? 'stop' : 'start',
+                            })
+                          }
+                        >
+                          {server.running ? 'Stop' : 'Start'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-danger"
+                          onClick={() => setPendingRemove(server.name)}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </QueryState>
 
       {starting ? <StartServerDialog onClose={() => setStarting(false)} /> : null}
       {startingRpc ? <StartRpcWorkerDialog onClose={() => setStartingRpc(false)} /> : null}
       {startingMedia ? <StartMediaApiDialog onClose={() => setStartingMedia(false)} /> : null}
 
-      {pendingDelete ? (
-        <ConfirmDialog
-          title="Server entfernen"
-          danger
-          confirmLabel="Entfernen"
+      {pendingRemove ? (
+        <RemoveServerDialog
+          name={pendingRemove}
           busy={remove.isPending}
-          message={
-            <>
-              <p>
-                Container <code>{pendingDelete}</code> wird gestoppt und gelöscht. Das Modell auf
-                der Platte bleibt unangetastet.
-              </p>
-            </>
-          }
-          onConfirm={() => remove.mutate(pendingDelete)}
-          onClose={() => setPendingDelete(null)}
+          onConfirm={() => remove.mutate(pendingRemove)}
+          onClose={() => setPendingRemove(null)}
         />
       ) : null}
     </>

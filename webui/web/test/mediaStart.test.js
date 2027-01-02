@@ -48,8 +48,8 @@ test("a key of one's own goes along only when typed, and is checked like the ser
   const body = mediaStartBody(form, stored())
   assert.equal(body.apiKey, form.apiKey)
   assert.equal(mediaStartErrors(form).apiKey, undefined)
-  assert.match(mediaStartErrors({ ...form, apiKey: 'kurz' }).apiKey, /Mindestens/)
-  assert.match(mediaStartErrors({ ...form, apiKey: 'mit leerzeichen 0123456789abcdef' }).apiKey, /Leerzeichen/)
+  assert.match(mediaStartErrors({ ...form, apiKey: 'kurz' }).apiKey, /At least/)
+  assert.match(mediaStartErrors({ ...form, apiKey: 'mit leerzeichen 0123456789abcdef' }).apiKey, /spaces/)
 })
 
 test('the form says what is wrong before anything is sent', () => {

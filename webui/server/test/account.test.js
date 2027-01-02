@@ -71,7 +71,7 @@ test('a token issued before the credentials changed is rejected', async () => {
 
   const { err, res } = await runAuth(config, token)
   assert.equal(err?.status, 401)
-  assert.match(err.message, /Zugangsdaten/)
+  assert.match(err.message, /credentials were changed/)
   assert.deepEqual(res.cleared, ['shx_token'])
 })
 
@@ -91,7 +91,7 @@ test('a token naming the old username is rejected after a rename', async () => {
 
   const { err, res } = await runAuth(config, token)
   assert.equal(err?.status, 401)
-  assert.match(err.message, /Benutzername/)
+  assert.match(err.message, /username was changed/)
   assert.deepEqual(res.cleared, ['shx_token'])
 })
 

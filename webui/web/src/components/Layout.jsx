@@ -5,16 +5,16 @@ import { get } from '../api/client.js'
 import { useAuth } from '../auth/AuthContext.jsx'
 
 const LINKS = [
-  { to: '/', label: 'Übersicht', end: true },
-  { to: '/servers', label: 'Server' },
-  { to: '/models', label: 'Llama.cpp-Modelle' },
-  { to: '/loom-models', label: 'Loom-Pakete' },
-  { to: '/media-models', label: 'MediaAPI-Modelle' },
+  { to: '/', label: 'Overview', end: true },
+  { to: '/servers', label: 'Servers' },
+  { to: '/models', label: 'llama.cpp models' },
+  { to: '/loom-models', label: 'Loom packages' },
+  { to: '/media-models', label: 'Media API models' },
   { to: '/images', label: 'Images' },
-  { to: '/network', label: 'Netzwerk' },
-  { to: '/profiles', label: 'Profile' },
+  { to: '/network', label: 'Network' },
+  { to: '/profiles', label: 'Profiles' },
   { to: '/updates', label: 'Updates' },
-  { to: '/settings', label: 'Einstellungen' },
+  { to: '/settings', label: 'Settings' },
 ]
 
 export function Layout() {
@@ -27,7 +27,7 @@ export function Layout() {
 
   return (
     <div className="shell">
-      <nav className="nav">
+      <nav className="nav" aria-label="Main">
         <div className="nav-brand">
           <strong>Strix Halo</strong>
           <span>WebUI</span>
@@ -48,13 +48,13 @@ export function Layout() {
           <div className="row-between">
             <span className="truncate">{user?.username}</span>
             <button type="button" className="btn btn-ghost btn-sm" onClick={logout}>
-              Abmelden
+              Sign out
             </button>
           </div>
           {version.data ? (
             <span className="mono truncate" title={version.data.sha}>
-              {version.data.shortSha || 'unbekannt'}
-              {version.data.dirty ? ' (geändert)' : ''}
+              {version.data.shortSha || 'Unknown version'}
+              {version.data.dirty ? ' (modified)' : ''}
             </span>
           ) : null}
         </div>

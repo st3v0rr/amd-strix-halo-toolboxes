@@ -83,7 +83,7 @@ async function waitForJob(id, timeoutMs = 30_000) {
   for (;;) {
     const { body } = await api('GET', `/jobs/${id}`)
     if (['done', 'failed', 'cancelled', 'interrupted'].includes(body.job.status)) return body
-    if (Date.now() > deadline) throw new Error(`job ${id} hängt: ${JSON.stringify(body.job)}`)
+    if (Date.now() > deadline) throw new Error(`job ${id} is stuck: ${JSON.stringify(body.job)}`)
     await new Promise((r) => setTimeout(r, 150))
   }
 }
@@ -132,9 +132,9 @@ test('the status starts from safe defaults, with no Podman mode of its own', asy
 
 test('settings are validated as a whole before they are stored', async () => {
   const cases = [
-    [{ allowDownloads: true }, /beschreibbaren/],
-    [{ dataDir: os.homedir() }, /enthält/],
-    [{ dataDir: 'relative' }, /absoluter Pfad/],
+    [{ allowDownloads: true }, /writable/],
+    [{ dataDir: os.homedir() }, /contains/],
+    [{ dataDir: 'relative' }, /absolute path/],
     [{ bindAddress: 'box.lan' }, /bindAddress/],
     [{ corsOrigins: ['*'] }, /corsOrigins/],
     [{ publicUrl: 'javascript:alert(1)' }, /publicUrl/],
@@ -154,7 +154,7 @@ test('settings are validated as a whole before they are stored', async () => {
   assert.ok(ok.body.config.updatedAt)
 })
 
-test('"Media API starten" creates the hardened rootful container and generates the secrets as files', async () => {
+test('"Start Media API" creates the hardened rootful container and generates the secrets as files', async () => {
   // Exactly what the Servers page dialog sends when nothing is changed.
   const { status, body } = await api('POST', '/servers', {
     body: { role: 'media', name: 'media-api', port: mediaPort, bindAddress: '127.0.0.1', replace: false },
@@ -292,7 +292,7 @@ test('fetch validates against the inventory, runs one at a time and reports prog
   assert.equal(fp8.available, true, 'the cache was dropped when the fetch finished')
   const again = await api('POST', '/media/fetch', { body: { model: 'qwen-image-2512', profile: 'fp8' } })
   assert.equal(again.status, 409)
-  assert.match(again.body.error.message, /bereits vollständig/)
+  assert.match(again.body.error.message, /already complete/)
 })
 
 test('a finished fetch can be resumed, a running one cannot', async () => {
@@ -388,12 +388,12 @@ test('removing a profile: refused while the service cannot say it is idle, share
   // The service runs on this tree but nothing answers on its port: no guessing.
   const blind = await api('DELETE', target)
   assert.equal(blind.status, 409, JSON.stringify(blind.body))
-  assert.match(blind.body.error.message, /lässt sich aber nicht fragen/)
+  assert.match(blind.body.error.message, /cannot be asked whether/)
   const plan = await api('GET', `${target}/removal`)
   assert.equal(plan.status, 200, JSON.stringify(plan.body))
   assert.equal(plan.body.plan.dry_run, true)
   assert.deepEqual(plan.body.plan.files, [LORA])
-  assert.match(plan.body.blocked, /lässt sich aber nicht fragen/)
+  assert.match(plan.body.blocked, /cannot be asked whether/)
   assert.ok(fs.existsSync(path.join(mediaModels, LORA)), 'a dry run deletes nothing')
   const oneshot = JSON.parse(fs.readFileSync(path.join(root, 'media-oneshot.json'), 'utf8')).argv
   assert.ok(oneshot.includes(`${fs.realpathSync(mediaModels)}:/models:ro,z`), 'the dry run mounts read-only')
@@ -408,7 +408,7 @@ test('removing a profile: refused while the service cannot say it is idle, share
     await new Promise((r) => setTimeout(r, 3100)) // past the service-info cache
     const busy = await api('DELETE', target)
     assert.equal(busy.status, 409)
-    assert.match(busy.body.error.message, /offenen Auftrag/)
+    assert.match(busy.body.error.message, /an open job/)
     assert.deepEqual(busy.body.error.details.jobs, ['j1'])
 
     state.jobs = [{ ...state.jobs[0], status: 'succeeded' }]
@@ -418,7 +418,7 @@ test('removing a profile: refused while the service cannot say it is idle, share
     assert.deepEqual(removed.body.result.files, [LORA])
     assert.equal(removed.body.result.partials.length, 1, 'the fetch leftover goes too')
     assert.ok(removed.body.result.kept.some((k) => k.path === FP8_TRANSFORMER && k.used_by.includes('qwen-image-2512/fp8')))
-    assert.match(removed.body.warning, /geladen/)
+    assert.match(removed.body.warning, /is loaded/)
     assert.ok(!fs.existsSync(path.join(mediaModels, LORA)))
     assert.ok(fs.existsSync(path.join(mediaModels, FP8_TRANSFORMER)), 'shared with fp8: kept')
     const argv = JSON.parse(fs.readFileSync(path.join(root, 'media-oneshot.json'), 'utf8')).argv
@@ -431,7 +431,7 @@ test('removing a profile: refused while the service cannot say it is idle, share
     assert.equal(qwen.profiles.find((p) => p.id === 'lightning-4step').removable, false)
     const again = await api('DELETE', target)
     assert.equal(again.status, 409)
-    assert.match(again.body.error.message, /Nichts zu löschen: .* nutzt auch qwen-image-2512\/fp8/)
+    assert.match(again.body.error.message, /Nothing to delete: .* also used by qwen-image-2512\/fp8/)
   } finally {
     await new Promise((r) => service.close(r))
   }
@@ -442,7 +442,7 @@ test('no removal while a fetch runs', async () => {
   assert.equal(started.status, 202, JSON.stringify(started.body))
   const refused = await api('DELETE', '/media/models/qwen-image-2512/profiles/fp8')
   assert.equal(refused.status, 409)
-  assert.match(refused.body.error.message, /Download/)
+  assert.match(refused.body.error.message, /download is running/)
   assert.equal(refused.body.error.details.jobId, started.body.jobId)
   assert.equal((await waitForJob(started.body.jobId)).job.status, 'done')
 })
@@ -475,7 +475,7 @@ test('a symlinked directory is refused on save and never mounted', async () => {
   fs.symlinkSync(path.join(root, 'elsewhere'), path.join(root, 'linked-data'))
   const res = await api('PUT', '/media/config', { body: { dataDir: path.join(root, 'linked-data') } })
   assert.equal(res.status, 400)
-  assert.match(res.body.error.message, /symbolischer Link/)
+  assert.match(res.body.error.message, /symbolic link/)
 })
 
 test('the Hugging Face token: a file per fetch, and changes reach a running service at once', async () => {
@@ -527,7 +527,7 @@ test('autostart brings the service back when its container is gone', async () =>
   assert.equal((await api('DELETE', '/servers/media-api')).status, 200)
   await ctx.media.update((m) => ({ ...m, autostart: true }))
   const result = await reconcile(ctx, { stagger: 0 })
-  assert.deepEqual(result.started, [{ name: 'media-api', action: 'neu angelegt' }])
+  assert.deepEqual(result.started, [{ name: 'media-api', action: 'created' }])
   assert.deepEqual(result.failed, [])
 })
 
@@ -549,7 +549,7 @@ test('with custom images off, only the media image gets mounts, network or a tok
   const evil = 'docker.io/st3v0rr/amd-strix-halo-toolboxes:vulkan-radv'
   const refused = await api('PUT', '/media/config', { body: { image: evil } })
   assert.equal(refused.status, 400)
-  assert.match(refused.body.error.message, /Media-API-Image/)
+  assert.match(refused.body.error.message, /Media API image/)
   await api('PUT', '/settings', { body: { allowCustomImages: true } })
   assert.equal((await api('PUT', '/media/config', { body: { image: evil } })).status, 200)
   assert.equal((await recreate()).status, 201)
@@ -563,7 +563,7 @@ test('with custom images off, only the media image gets mounts, network or a tok
     ]) {
       const res = await api(method, p, { body })
       assert.equal(res.status, 400, `${method} ${p}`)
-      assert.match(res.body.error.message, /Media-API-Image/)
+      assert.match(res.body.error.message, /Media API image/)
     }
 
     assert.equal((await api('POST', '/servers/media-api/stop')).status, 200)
@@ -573,9 +573,9 @@ test('with custom images off, only the media image gets mounts, network or a tok
       body: { jsonrpc: '2.0', id: 12, method: 'tools/call', params: { name: 'start_server', arguments: { name: 'media-api' } } },
     })
     assert.equal(mcp.body.result.isError, true, 'MCP reaches the same lifecycle policy')
-    assert.match(mcp.body.result.content[0].text, /Media-API-Image/)
+    assert.match(mcp.body.result.content[0].text, /Media API image/)
     const auto = await reconcile(ctx, { stagger: 0 })
-    assert.match(auto.failed.find((f) => f.name === 'media-api')?.error ?? '', /Media-API-Image/)
+    assert.match(auto.failed.find((f) => f.name === 'media-api')?.error ?? '', /Media API image/)
 
     await api('PUT', '/settings', { body: { allowCustomImages: true } })
     assert.equal((await api('POST', '/servers/media-api/start')).status, 200)
@@ -603,7 +603,7 @@ test('a mount source swapped between check and start is caught; the container ne
     delete process.env.SHX_MOCK_SWAP_ON_CREATE
   }
   assert.equal(res.status, 409, JSON.stringify(res.body))
-  assert.match(res.body.error.message, /ersetzt/)
+  assert.match(res.body.error.message, /was replaced/)
   assert.equal((await api('GET', '/servers')).body.servers.some((s) => s.name === 'media-api'), false)
   fs.rmSync(dataDir, { recursive: true, force: true })
   fs.renameSync(`${dataDir}.orig`, dataDir)
@@ -640,7 +640,7 @@ test('the Servers-page start: few choices, stored only once the container runs, 
   try {
     const busy = await api('POST', '/servers', { body: { role: 'media', port: blocker.address().port } })
     assert.equal(busy.status, 409, JSON.stringify(busy.body))
-    assert.match(busy.body.error.message, /belegt/)
+    assert.match(busy.body.error.message, /in use/)
   } finally {
     await new Promise((resolve) => blocker.close(resolve))
   }
@@ -658,10 +658,10 @@ test('the Servers-page start: few choices, stored only once the container runs, 
   })
   assert.equal(viaToken.status, 403, JSON.stringify(viaToken.body))
   const tooShort = await api('POST', '/servers', {
-    body: { role: 'media', name: 'media-api', port: mediaPort, apiKey: 'zu-kurz', replace: false },
+    body: { role: 'media', name: 'media-api', port: mediaPort, apiKey: 'too-short', replace: false },
   })
   assert.equal(tooShort.status, 400)
-  assert.match(tooShort.body.error.message, /Mindestens/)
+  assert.match(tooShort.body.error.message, /At least/)
   const blocked = net.createServer()
   await new Promise((resolve) => blocked.listen({ port: 0, host: '0.0.0.0' }, resolve))
   try {
@@ -675,7 +675,7 @@ test('the Servers-page start: few choices, stored only once the container runs, 
   assert.equal(fs.readFileSync(keyFile, 'utf8'), keyBefore, 'a refused start keeps the previous key')
   assert.deepEqual(stored(), before, 'and stores nothing')
 
-  // What the dialog sends with a key of one's own and "Im Netzwerk erreichbar".
+  // What the dialog sends with a key of one's own and "Reachable from the network".
   const exposed = await api('POST', '/servers', {
     body: { role: 'media', name: 'media-api', port: mediaPort, bindAddress: '0.0.0.0', apiKey: chosenKey, replace: false },
   })
@@ -695,7 +695,7 @@ test('the Servers-page start: few choices, stored only once the container runs, 
   assert.equal(stored().autostart, true)
   const status = (await api('GET', '/media')).body
   assert.deepEqual(status.drift, { config: false, secrets: false }, 'autostart is not part of the container')
-  assert.ok(!status.warnings.some((w) => /unverschlüsselt/.test(w.text)), 'the network is a normal choice')
+  assert.ok(!status.warnings.some((w) => /unencrypted/i.test(w.text)), 'the network is a normal choice')
   const listed = (await api('GET', '/servers')).body.servers.find((s) => s.name === 'media-api')
   assert.equal(listed.bindAddress, '0.0.0.0')
   assert.equal(listed.running, true)

@@ -26,7 +26,7 @@ export function App() {
   if (status === 'loading') {
     return (
       <div className="login-wrap">
-        <span className="muted">Wird geladen …</span>
+        <span className="muted">Loading…</span>
       </div>
     )
   }
@@ -42,7 +42,7 @@ export function App() {
         <Route path="models" element={<Models />} />
         <Route path="loom-models" element={<LoomModels />} />
         <Route path="media-models" element={<MediaModels />} />
-        {/* The old settings page; starting now lives under Server, models here. */}
+        {/* The old settings page; starting now lives under Servers, models here. */}
         <Route path="media" element={<Navigate to="/media-models" replace />} />
         <Route path="images" element={<Images />} />
         <Route path="network" element={<Network />} />

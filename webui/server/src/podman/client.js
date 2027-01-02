@@ -12,7 +12,7 @@ function parseJson(stdout, fallback) {
   try {
     return JSON.parse(text)
   } catch (err) {
-    log.warn(`podman-Ausgabe war kein gültiges JSON: ${err.message}`)
+    log.warn(`podman output was not valid JSON: ${err.message}`)
     return fallback
   }
 }

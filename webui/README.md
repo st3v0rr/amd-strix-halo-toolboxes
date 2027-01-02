@@ -106,23 +106,23 @@ sudo usermod -aG video,render "$USER"   # danach neu anmelden
 
 ## Modelle laden
 
-Unter **Llama.cpp-Modelle → Modell herunterladen** wird ein Repository auf Hugging Face
+Unter **llama.cpp models → Download model** wird ein Repository auf Hugging Face
 gesucht und eine Quantisierung ausgewählt. Der Dialog schließt sich, sobald der
 Download angelegt ist — ab da steht er in der Tabelle **Downloads** auf
 derselben Seite, mit Fortschritt, Tempo und Restzeit.
 
 Die Tabelle ist die einzige Stelle, an der ein Download gesteuert wird:
 
-- **Abbrechen** hält ihn an. Angefangene Dateien bleiben liegen.
-- **Fortsetzen** nimmt einen abgebrochenen, fehlgeschlagenen oder durch einen
+- **Cancel** hält ihn nach einer Rückfrage an. Angefangene Dateien bleiben liegen.
+- **Resume** nimmt einen abgebrochenen, fehlgeschlagenen oder durch einen
   Neustart unterbrochenen Download wieder auf; `hf` setzt an den vorhandenen
   Teildateien an, lädt also nicht von vorn.
-- **Verwerfen** räumt einen erledigten Eintrag weg.
+- **Discard** räumt einen erledigten Eintrag weg.
 
 Fertige Downloads verschwinden aus der Tabelle und stehen darüber in der
 Modell-Liste. Der Fortschritt hängt nicht am Browser: Die Seite darf geschlossen
 werden, der Download läuft auf der Box weiter, und ein Dienstneustart macht aus
-ihm einen Eintrag „Unterbrochen“ statt eines verlorenen Downloads.
+ihm einen Eintrag „Interrupted“ statt eines verlorenen Downloads.
 
 ### Wie der Fortschritt gemessen wird
 
@@ -136,12 +136,12 @@ Media-API-Modelle (`server/src/lib/transfer.js`):
   Größe an, ohne sie zu füllen.
 - **Xet sammelt die Daten oft lange im Speicher** und schreibt die Datei erst am
   Ende in einem Schwung. Was bis dahin über das Netz empfangen wurde, zählt als
-  Fortschritt, angezeigt mit „≈ … empfangen“ und nie als fertig. Bei `hf` auf
+  Fortschritt, angezeigt mit „≈ … received“ und nie als fertig. Bei `hf` auf
   der Box ist das der Empfang der ganzen Box, bei den Containern (Media API,
   loom-fetch) der des Containers.
-- **Der grüne Punkt heißt „es passiert etwas“:** Bytes kommen an, oder das
+- **Der grüne Punkt („Active“) heißt „es passiert etwas“:** Bytes kommen an, oder das
   Werkzeug meldet sich. Nach 15 s Ruhe wird er grau, nach 90 s ohne jedes
-  Lebenszeichen gelb mit dem Hinweis, dass der Download hängen könnte.
+  Lebenszeichen gelb mit dem Hinweis, dass der Download hängen könnte („No data for … — is the download stuck?“).
 - **Ein Loom-Paket hat zwei Schritte:** erst die großen Dateien (ein Balken über
   alle Quellen), dann die Installation durch `loom-fetch` mit seinen Phasen
   (Prüfsummen, Verlinken). loom-fetch selbst meldet sich auf der Konsole nur alle
@@ -155,8 +155,8 @@ Multimodale Modelle brauchen neben den Gewichten einen Projektor
 auszuwählen; er landet neben der Quantisierung im selben Ordner.
 
 Auf der Modell-Seite steht er nicht bei den Modellen, sondern in einer eigenen
-Tabelle **Vision-Projektoren** — allein startbar ist er nicht. Im Dialog
-**Server starten** wird er zum gewählten Modell automatisch gefunden und als
+Tabelle **Vision projectors** — allein startbar ist er nicht. Im Dialog
+**Start server** wird er zum gewählten Modell automatisch gefunden und als
 `--mmproj` übergeben; das Feld lässt sich auf einen anderen Projektor umstellen
 oder leeren. Gesucht wird im Ordner des Modells und eine Ebene darüber, damit
 auch große Quantisierungen in einem eigenen Shard-Ordner ihren Projektor finden.
@@ -166,25 +166,25 @@ Ohne Projektor startet ein Vision-Modell zwar, nimmt aber keine Bilder an.
 ### Download bleibt bei 0 % stehen
 
 Steht der Balken und der Punkt daneben ist grün, läuft der Download: Xet
-sammelt gerade Daten, bevor es schreibt. Wird der Punkt gelb („keine Daten“),
+sammelt gerade Daten, bevor es schreibt. Wird der Punkt gelb („No data for …“),
 kommt wirklich nichts an.
 
 Mit gesetztem Token lädt `huggingface_hub` über **Xet**, und dieser Weg bleibt
 in manchen Netzen ohne Fehlermeldung hängen — auch auf der Konsole, unabhängig
 von dieser Anwendung. Zwei Wege aus der Sackgasse, beide unter
-**Einstellungen → Hugging Face**:
+**Settings → General settings**, Abschnitt **Hugging Face**:
 
-- **Xet-Übertragung deaktivieren** — erzwingt einfaches HTTPS
+- **Turn off Xet transfers (force plain HTTPS)** — erzwingt einfaches HTTPS
   (`HF_HUB_DISABLE_XET=1`). Der Token bleibt nutzbar, gated Repositories also
   weiterhin erreichbar. Das ist meist die bessere Wahl.
-- **Token entfernen** — öffentliche Repos laden dann wieder ohne Xet.
+- **Remove token** — öffentliche Repos laden dann wieder ohne Xet.
 
 ## Server starten
 
 Alle drei Startdialoge der Server-Seite — LLM-Server (llama.cpp oder Loom), RPC-Worker, Media API —
-haben denselben Hinweis: **Läuft bereits** nennt die laufenden Container
+haben denselben Hinweis: **Already running** nennt die laufenden Container
 derselben Art mit ihrem Port, und belegt ein laufender Container schon den
-gewählten Host-Port, steht darüber rot ein **Portkonflikt**; Starten bleibt dann
+gewählten Host-Port, steht darüber rot ein **Port conflict**; Starten bleibt dann
 gesperrt, bis ein anderer Port gewählt ist.
 
 ### Speculative Decoding
@@ -213,7 +213,7 @@ Start weiterhin abgelehnt, statt ohne Beschleunigung zu laufen.
 | `draft-eagle3`, `draft-dflash`, `draft-dspark` | Ein eigens konvertierter Checkpoint zu genau diesem Zielmodell; dspark unterstützt derzeit nur Qwen3-Backbones |
 
 Das Draft-Modell muss im Modellverzeichnis liegen, dann steht es in der
-Auswahl. **Entwürfe pro Schritt** ist `--spec-draft-n-max`, llama.cpp-Default 3;
+Auswahl. **Draft tokens per step** ist `--spec-draft-n-max`, llama.cpp-Default 3;
 bei MTP stellt der Dialog 2 ein, das empfiehlt Unsloth und ist bei Qwen4 am
 schnellsten gemessen.
 
@@ -231,7 +231,7 @@ Anfragen 1,6- bis 2-mal so schnell. Für andere Modelle lohnt es sich nicht
 unbedingt; die Pakete nennen ihre Messwerte.
 
 Ein Loom-Server ist ein Server wie jeder andere — Name, Port, API-Key, Profil,
-Autostart —, startet aber aus einem **Loom-Paket** statt aus einer GGUF-Datei:
+Autostart —, startet aber aus einem **Loom package** statt aus einer GGUF-Datei:
 einem Verzeichnis mit `model.json`, den Programmen und `parameter/*.gguf`, das
 `loom-fetch` ins Modellverzeichnis installiert (meist unter `loom/`). Der
 Dialog listet die Pakete, die dort liegen; hat eines mehrere Presets, wählst du
@@ -249,15 +249,15 @@ Unterschiede zu llama-server:
   anderen Namen nimmt das Image trotzdem an, wie llama-server.
 - **Der API-Key ist eine Datei** (`~/.config/strix-halo-webui/loom-keys/<name>.key`,
   0600), schreibgeschützt in den Container gemountet — er steht weder im Aufruf
-  noch in der Umgebung. Die Detailseite zeigt ihn auf **Anzeigen**. Fehlt die
+  noch in der Umgebung. Die Detailseite zeigt ihn auf **Show**. Fehlt die
   Datei, verweigert der Server den Start, statt in eine Neustart-Schleife zu
   laufen; beim Entfernen des Containers wird sie mitgelöscht.
 
 ### Loom-Pakete
 
-Die Seite **Loom-Pakete** listet, was im Modellverzeichnis liegt — mit Modell,
+Die Seite **Loom packages** listet, was im Modellverzeichnis liegt — mit Modell,
 Preset, Größe und dem Server, der es benutzt —, startet ein Paket als Server und
-löscht eines, das kein Server mehr braucht. **Paket holen** zeigt die Pakete,
+löscht eines, das kein Server mehr braucht. **Download package** zeigt die Pakete,
 die loom-fun auf Hugging Face für den Strix Halo veröffentlicht (nur von dort:
 ein Paket enthält GPU-Programme, die Loom ungeprüft ausführt), mit ihren Presets
 samt Kontextgröße und den Messwerten des Pakets gegen llama.cpp.
@@ -272,8 +272,8 @@ geprüft hat. Eine GGUF, die schon im Baum liegt, wird nicht noch einmal geladen
 und eine fürs Paket geladene steht auch llama.cpp zur Verfügung. Liegt unter
 dem Repo-Namen eine gleichnamige Datei anderer Größe, landet der Download unter
 `<Owner>__<Repo-Name>`, statt sie zu überschreiben. Ein abgebrochener Abruf
-hinterlässt kein halbes Paket; **Fortsetzen** nimmt die bereits geladenen
-Dateien mit. Die GGUFs eines Pakets erscheinen nicht unter Llama.cpp-Modelle,
+hinterlässt kein halbes Paket; **Resume** nimmt die bereits geladenen
+Dateien mit. Die GGUFs eines Pakets erscheinen nicht unter „llama.cpp models“,
 und beim Löschen eines Pakets bleiben die Dateien, die es mit dem Baum teilt,
 dort liegen.
 
@@ -283,20 +283,20 @@ Ein Loom-Paket gibt es nur für die GGUF, für die es erzeugt wurde. Eine
 Variante desselben Modells — feinjustiert, abliteriert, uncensored — läuft
 trotzdem mit seinen Programmen, denn die sind zwar für die genauen
 Tensor-Typen der Paket-GGUF gebaut, finden die Tensoren aber über ihre Namen.
-**Eigene GGUF umwandeln** schreibt die Gewichte der eigenen GGUF deshalb im
+**Convert GGUF** schreibt die Gewichte der eigenen GGUF deshalb im
 Layout eines Pakets für das Basismodell, unter dessen eigenem GGUF-Header.
 
-**Prüfen** liest nur Header — die der Vorlage per Range-Request, einige
+**Check** liest nur Header — die der Vorlage per Range-Request, einige
 Megabyte statt der ganzen Gewichte — und sagt, wie es geht:
 
-- **Gleiches Layout:** jeder Tensor gleich benannt, gleich geformt, gleich
+- **Same layout:** jeder Tensor gleich benannt, gleich geformt, gleich
   quantisiert (so bei Huihuis abliteriertem Qwen3.8-Flash-Next gegenüber
   unslothes UD-Q4_K_XL). Die Bytes werden unverändert übernommen, verlustfrei.
-- **Andere Typen:** gleiche Tensoren, andere Quantisierung. `llama-imatrix`
+- **Other types:** gleiche Tensoren, andere Quantisierung. `llama-imatrix`
   berechnet eine Importance-Matrix, `llama-quantize` quantisiert in genau die
   Typen der Vorlage. Das lohnt nur mit einer genauen Quelle (Q8_0, BF16); eine
   Q4-Quelle in Q4-Typen umzuquantisieren kostet Qualität, und die Prüfung warnt.
-- **Passt nicht:** andere Tensoren, meist ein anderes Basismodell.
+- **Does not fit:** andere Tensoren, meist ein anderes Basismodell.
 
 Danach prüft der Job das Ergebnis mit `llama-perplexity` gegen die Quelle
 (KL-Divergenz auf Wikitext): bei gleichem Layout muss sie praktisch null sein,
@@ -309,7 +309,7 @@ wenn sie dort schon liegen), dann installiert `loom-fetch` das Paket unter
 Loom selbst kennt keine Authentifizierung; im Image steht ein Caddy davor, der
 den Schlüssel prüft und nur Chat, Completions und die Modellliste durchlässt.
 Bis das Modell geladen ist (etwa 10–20 Sekunden), ist der Port zu; die
-Detailseite zeigt dann **lädt**.
+Detailseite zeigt dann **Loading**.
 
 ## Media API
 
@@ -317,23 +317,23 @@ Die [Media API](../toolboxes_media_api/README.md) — Qwen-Image-2512,
 Qwen-Image-Edit-2511, Qwen-Image-2.1 und MiniMax-H3, dazu Sprache → Text mit Whisper
 large-v3-turbo und Qwen3-ASR, hinter einer API mit Schlüssel und einem
 Playground — läuft hier wie llama.cpp: als Container auf dem Podman
-der Box, angelegt auf der Seite **Server** und gestartet, gestoppt und entfernt
+der Box, angelegt auf der Seite **Servers** und gestartet, gestoppt und entfernt
 wie jeder andere.
 
-**Media API starten** öffnet einen kleinen Dialog:
+**Start Media API** öffnet einen kleinen Dialog:
 
-- **Containername** und **Host-Port** (im Container immer 8000),
-- **Im Netzwerk erreichbar** — aus heißt: nur `127.0.0.1`; an heißt `0.0.0.0`.
-- **API-Schlüssel (optional)** — ein eigener, den die Clients schon kennen.
+- **Name** (der Containername) und **Host port** (im Container immer 8000),
+- **Reachable from the network** — aus heißt: nur `127.0.0.1`; an heißt `0.0.0.0`.
+- **API key (optional)** — ein eigener, den die Clients schon kennen.
 
 Bleibt das Schlüsselfeld leer, gilt der gespeicherte Schlüssel weiter; beim
 ersten Start wird ein zufälliger erzeugt. Ein eingetragener Schlüssel wird
 geprüft wie vom Dienst selbst und erst übernommen, wenn der Container läuft —
 ein abgelehnter Start lässt den bisherigen Schlüssel stehen. Mitgeben lässt er
 sich nur aus einer Browser-Sitzung, nicht per API-Token oder MCP; später ändert
-man ihn auf der Detailseite (Karte **Zugang**). Nicht im Dialog ist der
+man ihn auf der Detailseite (Karte **Access**). Nicht im Dialog ist der
 Autostart: Wie bei einem Profil ist er eine eigene Einstellung, geschaltet auf
-der Detailseite (**Beim Booten automatisch starten**) oder über
+der Detailseite (**Start automatically when the box boots**) oder über
 `configure_media_api`, und ein Start ändert ihn nicht (siehe
 [Autostart](#autostart)).
 
@@ -350,10 +350,11 @@ ausdrücklich entfernt und danach neu startet.
 
 Danach steht der Container in der Serverliste. Seine Detailseite hat, was jeder
 Container hat — Starten, Stoppen, Neustart, Entfernen, Log, Erreichbarkeit —,
-dazu **Playground öffnen** und die Karte **Zugang**: Fingerabdruck des
-Schlüssels, **Schlüssel neu erzeugen**, **Eigenen Schlüssel setzen**, und der
-Hinweis, wenn der Container noch mit alten Einstellungen (**Neu anlegen**) oder
-dem alten Schlüssel (**Neu starten**) läuft — er trägt einen Hash seines
+dazu **Open playground** und die Karte **Access**: Fingerabdruck des
+Schlüssels, **Generate new API key**, ein eigener Schlüssel über das Feld
+**Own API key** und **Set**, und der
+Hinweis, wenn der Container noch mit alten Einstellungen (dann entfernen und neu
+starten) oder dem alten Schlüssel (**Restart**) läuft — er trägt einen Hash seines
 vollständigen Aufrufs als Label.
 
 - **Der Aufruf** ist der aus der README der Media API, Flag für Flag: Podman,
@@ -364,7 +365,7 @@ vollständigen Aufrufs als Label.
   Netz soll. Das Mock-Backend bekommt weder GPU noch `seccomp=unconfined`; das
   reale braucht es für ROCm weiterhin — ein Restrisiko, das die README der Media
   API beschreibt. Auch hier gilt die Image-Beschränkung auf dieses Repository,
-  solange „Beliebige Images“ in den Einstellungen aus ist.
+  solange „Allow any image reference“ in den Einstellungen aus ist.
 - **Schlüssel.** API-Schlüssel und Sitzungsgeheimnis erzeugt das Webinterface
   selbst, als 0600-Dateien in `~/.config/strix-halo-webui/media-api/` (0700). Sie
   werden einzeln schreibgeschützt eingehängt und über `MEDIA_API_KEY_FILE` bzw.
@@ -386,7 +387,7 @@ vollständigen Aufrufs als Label.
   TLS-Reverse-Proxy davor gibt es die Einstellungen `publicUrl` und
   `cookieSecure` (über die API).
 
-### MediaAPI-Modelle
+### Media-API-Modelle
 
 Eigene Seite wie bei llama.cpp, aber ohne freie Suche: Sie zeigt nur
 die kuratierten Modelle — Qwen-Image-2512, Qwen-Image-Edit-2511, Qwen-Image-2.1, MiniMax-H3,
@@ -398,7 +399,7 @@ sonst in einem Wegwerf-Container ohne Netz, ohne GPU und ohne Schlüssel. Sie
 zeigt je Profil Speicherbedarf, Aufgaben, was fehlt (auch je Aufgabe) und bei
 nicht unterstützten Formaten den Grund.
 
-**Laden** fragt nach und startet dann `media-api-models fetch --json` in einem
+**Download** fragt nach und startet dann `media-api-models fetch --json` in einem
 Wegwerf-Container mit beschreibbarem Modellbaum (den hat sonst nur das Löschen); der Dienst behält
 seinen schreibgeschützten Mount und sieht neue Dateien ohne Neustart. Von selbst
 lädt nichts etwas herunter. Fortschritt, Abbrechen und Fortsetzen laufen über
@@ -411,10 +412,10 @@ Abbruch. Übersicht und Laden beziehen sich immer auf die *gespeicherten*
 Einstellungen; läuft der Container noch mit einem anderen Image oder Modellbaum,
 sagt die Seite das dazu.
 
-**Löschen** entfernt die Dateien eines Profils wieder. Welche das sind, entscheidet
+**Delete** entfernt die Dateien eines Profils wieder. Welche das sind, entscheidet
 das Image: Der Bestätigungsdialog zeigt vorher, was `media-api-models remove
 --dry-run --json` (Wegwerf-Container ohne Netz, Modellbaum schreibgeschützt)
-löschen und was es behalten würde; erst „Löschen“ startet denselben Befehl ohne
+löschen und was es behalten würde; erst „Delete“ startet denselben Befehl ohne
 `--dry-run` mit beschreibbarem Baum. Dateien, die ein anderes Profil braucht, das
 für mindestens eine Aufgabe vollständig da ist — die gemeinsame `diffusers/`-Basis
 eines Modells, der Transformer von FP8 und Lightning, der Text-Encoder beider
@@ -442,9 +443,9 @@ wechselt. Über die API: `GET /api/media/models/:model/profiles/:profile/removal
   (`MEDIA_MIN_FREE_DISK_BYTES`, 1 GiB) und Luft für Teildateien, Staging und
   Xet-Cache (2 %, mindestens 1 GiB). Während des Downloads bricht ein Wächter ab,
   sobald der freie Platz unter die Reserve fällt; Teildateien bleiben für
-  „Fortsetzen“. Nur dieser Wächter macht Einträge ohne bekannte Größe zulässig —
+  „Resume“. Nur dieser Wächter macht Einträge ohne bekannte Größe zulässig —
   der Dienst selbst (`MEDIA_ALLOW_DOWNLOADS`) hat keinen und lädt sie nicht.
-- **Modellbaum.** Standard ist die Einstellung **Media-Modellverzeichnis**
+- **Modellbaum.** Standard ist die Einstellung **Media API model directory**
   (`mediaModelsDir`, vorbelegt mit `~/media-api-models`, neben
   `~/media-api-data`): Einzeldateien nach Rolle (`diffusion_models/`,
   `text_encoders/`, `loras/`), dazu `diffusers/` und `huggingface/`. Eine ältere
@@ -455,8 +456,8 @@ wechselt. Über die API: `GET /api/media/models/:model/profiles/:profile/removal
   und werden mit einer Warnung quittiert; der HF-Token kommt dann ebenfalls als
   schreibgeschützte Datei (`HF_TOKEN_PATH`). Wird der Token in den Einstellungen
   geändert oder entfernt, schreibt das Webinterface dieselbe Datei sofort neu bzw.
-  leert sie — ein laufender Dienst hat den alten Token also nicht mehr; „Neu
-  anlegen“ entfernt danach auch den Mount.
+  leert sie — ein laufender Dienst hat den alten Token also nicht mehr; Entfernen und neu
+  Starten entfernt danach auch den Mount.
 
 ### Verzeichnisse der Media API
 
@@ -478,16 +479,16 @@ geprüften Verzeichnis (Pfad, Gerät und Inode), erst dann `podman start` — be
 Dienst wie bei Modellübersicht und Download. Ein unterwegs ausgetauschtes
 Verzeichnis bricht ab, der Container wird entfernt, ohne gelaufen zu sein. Start,
 Neustart und Autostart eines Media-Containers prüfen Image und Mounts jedes Mal
-neu. Solange „Beliebige Images“ aus ist, bekommt nur das Media-API-Image dieses
+neu. Solange „Allow any image reference“ aus ist, bekommt nur das Media-API-Image dieses
 Repositorys Modellbaum, Netz oder Token — beim Speichern, Anlegen, Prüfen und
 Laden.
 
 ## Netzwerk und Firewall
 
-Die Seite **Netzwerk** führt beides zusammen: alle Schnittstellen der Box mit
+Die Seite **Network** führt beides zusammen: alle Schnittstellen der Box mit
 Adressen, Linkgeschwindigkeit, MAC und MTU — und darunter die Ports, die durch
-die Firewall müssen. Je Port zwei Wege: **für alle freigeben** oder **nur für
-eine Quelle**, also für eine IP-Adresse oder ein Subnetz. Der zweite Weg legt
+die Firewall müssen. Je Port zwei Wege: **Allow** (für alle) oder **Allow for
+source**, also für eine IP-Adresse oder ein Subnetz. Der zweite Weg legt
 eine Rich Rule an, genau in dieser Form:
 
 ```
@@ -495,8 +496,8 @@ rule family="ipv4" source address="10.7.7.0/24" port port="50052" protocol="tcp"
 ```
 
 Bestehende Regeln dieser Form werden gelesen und in der Portzeile angezeigt —
-ein Port, der nur für das Cluster-Subnetz offen ist, steht dort als **„nur für
-Quelle“** und nicht als „gesperrt“. Alles, was firewalld sonst noch kann
+ein Port, der nur für das Cluster-Subnetz offen ist, steht dort als **„Source
+only“** und nicht als „Blocked“. Alles, was firewalld sonst noch kann
 (Services, `log`, `reject`, Weiterleitungen), wird unverändert angezeigt, aber
 nicht angefasst: Eine Regel, deren Wirkung die Anwendung nicht vollständig
 beschreiben kann, entfernt sie auch nicht.
@@ -506,7 +507,7 @@ aus den Einstellungen, dazu je ein Port pro verwaltetem Container und die
 Standardports der Dienste — 50052 (RPC-Worker) und 8000 (Media API) —, auch wenn gerade keiner läuft, weil man ihre Freigaben meist vor dem
 ersten Start einrichtet. Ein Server, der vor fünf Minuten gestartet wurde, steht
 dort ohne weiteres Zutun, und ein Port, der für einen längst gelöschten Server
-offen ist, fällt auf. Öffnen, Sperren und „Nur für Quelle“ gehen für jeden
+offen ist, fällt auf. „Allow“, „Block“ und „Allow for source“ gehen für jeden
 dieser Ports, für keinen anderen.
 
 Fedora bringt firewalld mit, und dessen Standardzonen lassen keinen der hier
@@ -516,11 +517,11 @@ relevanten Ports durch:
 |---|---|---|
 | 8420 | das Webinterface selbst | Passwort + JWT-Cookie |
 | 11434 | llama-server (Default je Server) | `--api-key` |
-| 8000 | Media API — nur an `127.0.0.1` gebunden, außer mit „Im Netzwerk erreichbar“ gestartet | API-Schlüssel, Playground mit Sitzung + CSRF; nur HTTP |
+| 8000 | Media API — nur an `127.0.0.1` gebunden, außer mit „Reachable from the network“ gestartet | API-Schlüssel, Playground mit Sitzung + CSRF; nur HTTP |
 | 50052 | RPC-Worker (`ggml-rpc-server`) | **nichts** |
 
 Läuft der Media-API-Container nur an `127.0.0.1`, sagt die Portzeile, dass eine
-Freigabe nichts bewirkt, bis er mit „Im Netzwerk erreichbar“ neu angelegt ist.
+Freigabe nichts bewirkt, bis er mit „Reachable from the network“ neu angelegt ist.
 
 Zwei Dinge macht die Oberfläche bewusst nicht:
 
@@ -561,7 +562,7 @@ Maschine rechnen lassen und ihren Speicher belegen. Deshalb nicht pauschal
 aufmachen, sondern nur für die Adressen, die ihn wirklich brauchen, also den
 Master des Clusters.
 
-Genau dafür ist auf der Netzwerkseite **„Nur für Quelle“** da: Port 50052 steht
+Genau dafür ist auf der Netzwerkseite **„Allow for source“** da: Port 50052 steht
 dort auch dann, wenn gerade kein Worker läuft — die Freigabe richtet man
 üblicherweise ein, bevor der Worker das erste Mal startet. Von Hand:
 
@@ -594,9 +595,9 @@ Darunter steht eine Tabelle mit **jeder Netzwerkschnittstelle**, die der Kernel
 kennt, mit ihrer IP-Adresse samt Präfix, dem aktuellen Durchsatz je Richtung,
 den Zählern seit dem Systemstart und einem Verlauf des Gesamtdurchsatzes.
 Adressen, die niemand vergeben hat (`fe80::`, `169.254.`), stehen nicht als
-gleichwertig daneben, sondern als **„nur Link-Local, nicht konfiguriert“** — das
+gleichwertig daneben, sondern als **„Link-local only, not configured“** — das
 ist der Normalzustand eines frisch eingesteckten USB4-Kabels und etwas anderes
-als „keine IP“. Die Liste ist nirgends fest verdrahtet:
+als „No IP“. Die Liste ist nirgends fest verdrahtet:
 
 - Steckt ein USB4- oder Thunderbolt-Kabel zu einer zweiten Strix-Halo-Box, taucht
   die neue Schnittstelle (meist `thunderbolt0`) beim nächsten Tick von selbst auf
@@ -607,10 +608,10 @@ als „keine IP“. Die Liste ist nirgends fest verdrahtet:
   `thunderbolt-net` beantwortet diese Abfrage nicht —, sondern vom
   Thunderbolt-Gerät selbst, samt Anzahl der Lanes. Zwei Lanes à 20 Gbit/s
   ergeben die 40 Gbit/s, für die das Kabel verkauft wurde; steht dort nur
-  **1 Lane**, hat die Verbindung die Hälfte ausgehandelt, und das liegt fast
+  **1 lane**, hat die Verbindung die Hälfte ausgehandelt, und das liegt fast
   immer am Kabel oder am Port.
-- Eine IP bekommt so ein Link von niemandem geschenkt. Steht in der Zeile „nur
-  Link-Local“, fehlt sie noch — auf beiden Maschinen je einmal setzen, dann
+- Eine IP bekommt so ein Link von niemandem geschenkt. Steht in der Zeile „Link-local
+  only“, fehlt sie noch — auf beiden Maschinen je einmal setzen, dann
   laufen RPC-Verbindungen darüber:
 
   ```bash
@@ -642,7 +643,7 @@ ziehen, Firewall-Ports freigeben, Einstellungen ändern, Updates einspielen.
 Jede Box ist ihr eigener MCP-Server — bei mehreren Boxen trägt man jede einzeln
 ein.
 
-**Einrichten:** *Einstellungen → MCP-Zugang → Token erzeugen.* Der Token
+**Einrichten:** *Settings → MCP access → Generate token.* Der Token
 erscheint genau einmal, fertig eingesetzt in die Konfiguration für den
 gewählten Client. Gespeichert wird nur sein SHA-256-Hash; wer ihn verliert,
 erzeugt einen neuen, der den alten sofort ablöst.
@@ -687,8 +688,8 @@ Wie es gebaut ist:
 
 - **Jedes Tool ist ein Aufruf der REST-API**, die auch der Browser benutzt —
   per Loopback und mit dem Token des Aufrufers. Validierung und alle
-  Ablehnungen („Modell wird von ‚qwen‘ benutzt“, „Port gehört zu keinem
-  verwalteten Dienst“) gelten für einen Agenten also genauso wie für einen
+  Ablehnungen („The file is used by ‚qwen‘.“, „Port 8080/tcp belongs to no
+  managed service.“) gelten für einen Agenten also genauso wie für einen
   Klick. Die Tools ergänzen nur Bequemlichkeit: Standardwerte aus den
   Einstellungen, Profile per Name statt ID, `wait_for_job` für Downloads und
   `get_overview` als Einstieg.
@@ -699,7 +700,7 @@ Wie es gebaut ist:
 - **Kein OAuth.** Der Token ist der einzige Zugang. Ein Client, der nach einer
   401 OAuth-Metadaten unter `/.well-known/` sucht, bekommt eine klare 404
   statt der Startseite.
-- Tool-Beschreibungen und Fehlermeldungen sind deutsch, wie die Oberfläche.
+- Tool-Beschreibungen und Fehlermeldungen sind englisch, wie die Oberfläche.
 
 ## Betrieb
 
@@ -719,8 +720,8 @@ systemctl restart strix-halo-webui
 journalctl -u strix-halo-webui -f
 ```
 
-Benutzername und Passwort ändern: in der Weboberfläche unter **Einstellungen →
-Konto**. Beides braucht das aktuelle Passwort als Bestätigung; andere
+Benutzername und Passwort ändern: in der Weboberfläche unter **Settings →
+Account**. Beides braucht das aktuelle Passwort als Bestätigung; andere
 angemeldete Sitzungen werden dabei abgemeldet.
 
 Zugang verloren? Auf der Box:
@@ -732,8 +733,8 @@ webui/scripts/shx-passwd --username steve     # nur umbenennen
 webui/scripts/shx-passwd --username steve --generate   # beides
 ```
 
-Neu starten geht auch aus der Oberfläche: **Einstellungen → Dienst → Dienst neu
-starten**. Laufende Container bleiben davon unberührt; ein laufender Download
+Neu starten geht auch aus der Oberfläche: **Settings → Service → Restart service**
+(mit Rückfrage). Laufende Container bleiben davon unberührt; ein laufender Download
 bricht ab und lässt sich danach fortsetzen.
 
 Funktionsprüfung einer laufenden Instanz:
@@ -789,13 +790,13 @@ Was sie tut:
   dafür braucht es eine angemeldete Browser-Sitzung. Ein Agent kann die Box also
   steuern, aber den Besitzer nicht aussperren und sich keinen Nachfolger
   ausstellen. Ein Passwortwechsel widerruft den Token **nicht**; das geht
-  getrennt unter *Einstellungen → MCP-Zugang*.
+  getrennt unter *Settings → MCP access* (**Revoke token**).
 
 Bekannter Vorbehalt: der API-Key eines Servers steht im Container-Argv und ist
 über `podman inspect` für jeden Prozess desselben Benutzers sichtbar — genauso
 wie bei `run-llama-server.sh`. Wer das vermeiden will, kann llama-server
 stattdessen `--api-key-file` mit einer Datei im Models-Mount übergeben (über
-das Feld „Zusätzliche Argumente").
+das Feld „Extra llama-server arguments“).
 
 ## Wie das Starten funktioniert
 
@@ -845,10 +846,10 @@ und lässt von Hand gestartete Container in Ruhe.
 
 ### Aus einem laufenden Server ein Profil machen
 
-Auf der Serverdetailseite legt **Als Profil speichern** den Profil-Dialog mit
+Auf der Serverdetailseite legt **Save as profile** den Profil-Dialog mit
 den Werten des Containers an — Modell, Projektor, Image,
 Context, GPU-Layers, Threads, Port, Zusatzargumente und RPC-Knoten. Gespeichert
-wird erst, wenn du im Dialog auf Speichern gehst; Name und Autostart setzt du
+wird erst, wenn du im Dialog auf „Save“ gehst; Name und Autostart setzt du
 dort noch selbst.
 
 Der API-Key wird mit übernommen, damit ein Start aus dem Profil denselben Key
@@ -867,8 +868,8 @@ RPC-Worker haben keine Profil-Einstellungen; dort fehlt der Knopf.
 Rootless-Container kommen beim Boot **nicht** von selbst zurück. Statt
 `podman-restart.service` zu aktivieren (was zu Doppelstarts führt), gleicht die
 App 15 Sekunden nach ihrem eigenen Start alle Profile mit `autostart` ab — und
-zuletzt die Media API, wenn auf ihrer Detailseite **Beim Booten automatisch
-starten** an ist:
+zuletzt die Media API, wenn auf ihrer Detailseite **Start automatically when the box
+boots** an ist:
 
 - Container läuft → nichts tun
 - Container existiert, gestoppt → starten

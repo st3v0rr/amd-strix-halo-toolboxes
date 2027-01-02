@@ -8,9 +8,15 @@ import { PageHead } from '../components/Layout.jsx'
 import { LogView } from '../components/LogView.jsx'
 import { ConfirmDialog } from '../components/Modal.jsx'
 import { useToast } from '../components/Toast.jsx'
-import { formatBytes, formatDate } from '../components/format.js'
+import { containerState } from '../components/status.js'
+import { CheckboxField, SecretField, Section, StateBadge } from '../components/ui.jsx'
+import { formatBytes, formatDate, formatNumber, plural } from '../components/format.js'
 import { MediaAccessCard } from './MediaAccessCard.jsx'
 import { ProfileDialog } from './ProfileDialog.jsx'
+import { RemoveServerDialog } from './servers/RemoveServerDialog.jsx'
+import { containerPortOf, endpointLabel, hostPortLabel, reachState, roleLabel } from './servers/endpoint.js'
+
+const VERB_DONE = { start: 'started', stop: 'stopped', restart: 'restarted' }
 
 export function ServerDetail() {
   const { name } = useParams()
@@ -29,9 +35,9 @@ export function ServerDetail() {
   const isMedia = server.data?.server?.role === 'media'
   const isLoom = server.data?.server?.engine === 'loom'
 
-  // A Loom server's key is a file of its own, in neither its command nor its
-  // environment; shown only when asked for, from the same draft "Als Profil
-  // speichern" reads.
+  // A Loom server's API key is a file of its own, in neither its command nor
+  // its environment; shown only when asked for, from the same draft "Save as
+  // profile" reads.
   const [loomKey, setLoomKey] = useState(null)
   const revealKey = useMutation({
     mutationFn: () => get(`/servers/${encodeURIComponent(name)}/profile-draft`),
@@ -39,7 +45,7 @@ export function ServerDetail() {
     onError: (err) => toast.error(err),
   })
 
-  // The media API's key, drift and service view; fingerprints only, never values.
+  // The Media API's key, drift and service view; fingerprints only, never values.
   const media = useQuery({
     queryKey: ['media'],
     queryFn: () => get('/media'),
@@ -50,15 +56,18 @@ export function ServerDetail() {
   const mediaAutostart = useMutation({
     mutationFn: (autostart) => put('/media/config', { autostart }),
     onSuccess: (result) => {
-      toast.success(`Autostart ${result.config.autostart ? 'an' : 'aus'}.`)
+      toast.success(
+        result.config.autostart
+          ? `Media API “${name}” now starts automatically when the box boots.`
+          : `Media API “${name}” no longer starts automatically.`,
+      )
       queryClient.invalidateQueries({ queryKey: ['media'] })
     },
     onError: (err) => toast.error(err),
   })
 
   // Filled from the container, then handed to the normal profile dialog — so
-  // the user still names it and decides about autostart before anything is
-  // written.
+  // it is still named and autostart decided before anything is written.
   const [profileDraft, setProfileDraft] = useState(null)
   const draft = useMutation({
     mutationFn: () => get(`/servers/${encodeURIComponent(name)}/profile-draft`),
@@ -71,15 +80,16 @@ export function ServerDetail() {
     queryFn: () => get(`/servers/${encodeURIComponent(name)}/health`),
     // An RPC worker has no /health — the probe is a bare TCP connect, and
     // ggml-rpc-server logs every one of them as an accepted-then-closed
-    // connection. On a timer that buries the messages you actually opened the
-    // log for, so a worker is probed once and then only on demand.
+    // connection. On a timer that buries the messages the log was opened
+    // for, so a worker is probed once and then only on demand.
     refetchInterval: isRpc ? false : 10000,
     enabled: Boolean(server.data?.server?.running),
   })
 
   const action = useMutation({
     mutationFn: (verb) => post(`/servers/${encodeURIComponent(name)}/${verb}`),
-    onSuccess: () => {
+    onSuccess: (_data, verb) => {
+      toast.success(`Server “${name}” ${VERB_DONE[verb]}.`)
       queryClient.invalidateQueries({ queryKey: key })
       queryClient.invalidateQueries({ queryKey: ['servers'] })
     },
@@ -96,15 +106,13 @@ export function ServerDetail() {
   })
 
   const [confirmClear, setConfirmClear] = useState(false)
+  const [confirmRemove, setConfirmRemove] = useState(false)
 
   const clearCache = useMutation({
     mutationFn: () => del(`/servers/${encodeURIComponent(name)}/cache`),
     onSuccess: (result) => {
-      toast.success(
-        result.cleared
-          ? `Cache geleert — ${formatBytes(result.freedBytes)} frei.`
-          : 'Es war noch kein Cache angelegt.',
-      )
+      if (result.cleared) toast.success(`Tensor cache cleared — ${formatBytes(result.freedBytes)} freed.`)
+      else toast.info('There was no tensor cache yet.')
       setConfirmClear(false)
       queryClient.invalidateQueries({ queryKey: ['server-cache', name] })
     },
@@ -114,19 +122,19 @@ export function ServerDetail() {
   const remove = useMutation({
     mutationFn: () => del(`/servers/${encodeURIComponent(name)}`),
     onSuccess: () => {
-      toast.success(`'${name}' entfernt.`)
+      toast.success(`Server “${name}” removed.`)
       queryClient.invalidateQueries({ queryKey: ['servers'] })
       navigate('/servers')
     },
     onError: (err) => toast.error(err),
   })
 
-  if (server.isError) {
+  if (server.isError && !server.data) {
     return (
       <>
         <PageHead title={name} />
         <div className="alert alert-danger">{server.error.message}</div>
-        <Link to="/servers">Zurück zur Übersicht</Link>
+        <Link to="/servers">Back to servers</Link>
       </>
     )
   }
@@ -148,118 +156,84 @@ export function ServerDetail() {
 
   return (
     <>
-      <PageHead
-        title={name}
-        description={s ? `${s.image} — ${s.status}` : 'Wird geladen …'}
-      >
-        {s?.running ? (
-          <button className="btn" type="button" onClick={() => action.mutate('stop')} disabled={action.isPending}>
-            Stoppen
-          </button>
-        ) : (
-          <button className="btn" type="button" onClick={() => action.mutate('start')} disabled={action.isPending}>
-            Starten
-          </button>
-        )}
-        <button className="btn" type="button" onClick={() => action.mutate('restart')} disabled={action.isPending}>
-          Neu starten
-        </button>
-        {isRpc || isMedia ? null : (
-          <button
-            className="btn"
-            type="button"
-            onClick={() => draft.mutate()}
-            disabled={draft.isPending}
-          >
-            {draft.isPending ? 'Liest aus …' : 'Als Profil speichern'}
-          </button>
-        )}
-        {isMedia ? (
-          <Link className="btn" to="/media-models">
-            MediaAPI-Modelle
-          </Link>
+      <PageHead title={name} description={s ? roleLabel(s) : undefined}>
+        {s ? (
+          <>
+            <button
+              className="btn"
+              type="button"
+              onClick={() => action.mutate(s.running ? 'stop' : 'start')}
+              disabled={action.isPending}
+            >
+              {s.running ? 'Stop' : 'Start'}
+            </button>
+            <button
+              className="btn"
+              type="button"
+              onClick={() => action.mutate('restart')}
+              disabled={action.isPending}
+            >
+              Restart
+            </button>
+            {isRpc || isMedia ? null : (
+              <button className="btn" type="button" onClick={() => draft.mutate()} disabled={draft.isPending}>
+                {draft.isPending ? 'Reading…' : 'Save as profile'}
+              </button>
+            )}
+            {isMedia ? (
+              <Link className="btn" to="/media-models">
+                Media API models
+              </Link>
+            ) : null}
+            <button
+              className="btn btn-danger"
+              type="button"
+              onClick={() => setConfirmRemove(true)}
+              disabled={remove.isPending}
+            >
+              Remove
+            </button>
+            {playground?.url ? (
+              <a className="btn btn-primary" href={playground.url} target="_blank" rel="noopener noreferrer">
+                Open playground
+              </a>
+            ) : null}
+          </>
         ) : null}
-        {playground?.url ? (
-          <a className="btn btn-primary" href={playground.url} target="_blank" rel="noopener noreferrer">
-            Playground öffnen
-          </a>
-        ) : null}
-        <button className="btn btn-danger" type="button" onClick={() => remove.mutate()} disabled={remove.isPending}>
-          Entfernen
-        </button>
       </PageHead>
 
       {s ? (
         <div className="detail-grid">
-          <section className="card">
-            <div className="card-head">
-              <h2>Konfiguration</h2>
-              <span className={`badge ${s.running ? 'badge-ok' : 'badge-warn'}`}>{s.state}</span>
-            </div>
+          <Section title="Configuration" actions={<StateBadge state={containerState(s.state)} />}>
             <dl className="kv">
-              <dt>Rolle</dt>
-              <dd>
-                {s.role === 'rpc'
-                  ? 'RPC-Worker (stellt GPU bereit)'
-                  : s.role === 'media'
-                    ? 'Media API (Bild- und Videogenerierung per API)'
-                    : isLoom
-                      ? 'Loom-Server'
-                      : 'llama-server'}
-              </dd>
-              {s.role === 'rpc' || s.role === 'media' ? null : (
+              <dt>Role</dt>
+              <dd>{roleLabel(s)}</dd>
+              {isRpc || isMedia ? null : (
                 <>
-                  <dt>{isLoom ? 'Loom-Paket' : 'Modell'}</dt>
+                  <dt>{isLoom ? 'Loom package' : 'Model'}</dt>
                   <dd>{s.modelPath ?? '–'}</dd>
                 </>
               )}
               {isLoom ? (
                 <>
                   <dt>Preset</dt>
-                  <dd>{s.loomPreset || 'das des Pakets'}</dd>
-                  <dt>Zusatzargumente</dt>
+                  <dd>{s.loomPreset || 'The package’s own'}</dd>
+                  <dt>Extra arguments</dt>
                   <dd>{s.extraArgs || '–'}</dd>
-                  <dt>Modellname</dt>
+                  <dt>Model name</dt>
                   <dd>
-                    <code>{s.name}</code>{' '}
-                    <span className="small faint">— andere Namen nimmt der Server ebenfalls an</span>
-                  </dd>
-                  <dt>API-Key</dt>
-                  <dd>
-                    {loomKey !== null ? (
-                      <span className="row">
-                        <code>{loomKey || '(keiner hinterlegt)'}</code>
-                        {loomKey ? (
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            onClick={() => navigator.clipboard?.writeText(loomKey)}
-                          >
-                            Kopieren
-                          </button>
-                        ) : null}
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        disabled={revealKey.isPending}
-                        onClick={() => revealKey.mutate()}
-                      >
-                        Anzeigen
-                      </button>
-                    )}
+                    <code>{s.name}</code> <span className="small faint">— other names are accepted too</span>
                   </dd>
                 </>
               ) : null}
-              {s.role === 'media' ? (
+              {isMedia ? (
                 <>
-                  <dt>Modelle</dt>
+                  <dt>Models</dt>
                   <dd className="mono small">
                     {s.mediaModelsDir ?? '–'}
-                    {s.mediaModelsReadOnly ? <span className="faint"> (schreibgeschützt)</span> : null}
+                    {s.mediaModelsReadOnly ? <span className="faint"> (read-only)</span> : null}
                   </dd>
-                  <dt>Daten</dt>
+                  <dt>Data</dt>
                   <dd className="mono small">{s.mediaDataDir ?? '–'}</dd>
                   <dt>Backend</dt>
                   <dd>{s.mediaBackend ?? '–'}</dd>
@@ -269,17 +243,12 @@ export function ServerDetail() {
                     <>
                       <dt>Autostart</dt>
                       <dd>
-                        <label className="row" htmlFor="media-autostart">
-                          <input
-                            id="media-autostart"
-                            type="checkbox"
-                            style={{ width: 'auto' }}
-                            checked={media.data.config.autostart}
-                            disabled={mediaAutostart.isPending}
-                            onChange={(e) => mediaAutostart.mutate(e.target.checked)}
-                          />
-                          <span>Beim Booten automatisch starten</span>
-                        </label>
+                        <CheckboxField
+                          label="Start automatically when the box boots"
+                          checked={media.data.config.autostart}
+                          disabled={mediaAutostart.isPending}
+                          onChange={(on) => mediaAutostart.mutate(on)}
+                        />
                       </dd>
                     </>
                   ) : null}
@@ -287,80 +256,84 @@ export function ServerDetail() {
               ) : null}
               {s.mmprojPath ? (
                 <>
-                  <dt>Vision-Projektor</dt>
+                  <dt>Vision projector</dt>
                   <dd>{s.mmprojPath}</dd>
                 </>
               ) : null}
               {s.specType ? (
                 <>
-                  <dt>Speculative Decoding</dt>
+                  <dt>Speculative decoding</dt>
                   <dd>
                     {s.specType}
-                    {s.specDraftNMax ? `, ${s.specDraftNMax} Entwürfe/Schritt` : null}
+                    {s.specDraftNMax ? `, ${plural(s.specDraftNMax, 'draft')} per step` : null}
                   </dd>
-                  <dt>Draft-Modell</dt>
-                  <dd>
-                    {s.specDraftModel ?? (s.specType === 'draft-mtp' ? 'im Modell eingebaut' : '–')}
-                  </dd>
+                  <dt>Draft model</dt>
+                  <dd>{s.specDraftModel ?? (s.specType === 'draft-mtp' ? 'Built into the model' : '–')}</dd>
                 </>
               ) : null}
               <dt>Image</dt>
               <dd>{s.image ?? '–'}</dd>
-              <dt>Host-Port</dt>
+              <dt>Host port</dt>
               <dd>
-                {s.bindAddress && s.role === 'media' ? `${s.bindAddress}:` : ''}
-                {s.hostPort ?? '–'} →{' '}
-                {s.role === 'rpc' ? 50052 : s.role === 'media' ? 8000 : 11434}
+                {hostPortLabel(s)} → {containerPortOf(s)}
               </dd>
-              {s.role === 'rpc' || s.role === 'media' || isLoom ? null : (
+              {isRpc || isMedia || isLoom ? null : (
                 <>
-                  <dt>Context Size</dt>
-                  <dd>{s.ctxSize ?? '–'}</dd>
-                  <dt>GPU Layers</dt>
+                  <dt>Context size</dt>
+                  <dd>{formatNumber(s.ctxSize)}</dd>
+                  <dt>GPU layers</dt>
                   <dd>{s.gpuLayers ?? '–'}</dd>
                   <dt>Threads</dt>
                   <dd>{s.threads ?? '–'}</dd>
-                  <dt>Zusatzargumente</dt>
+                  <dt>Extra arguments</dt>
                   <dd>{s.extraArgs || '–'}</dd>
                 </>
               )}
               {s.rpcPeers?.length ? (
                 <>
-                  <dt>RPC-Knoten</dt>
+                  <dt>RPC nodes</dt>
                   <dd>
                     {s.rpcPeers.map((peer) => {
                       const probe = health.data?.peers?.find((p) => p.peer === peer)
                       return (
                         <div key={peer} className="row">
                           <span className="mono">{peer}</span>
-                          {probe ? (
-                            <span
-                              className={`badge ${probe.reachable ? 'badge-ok' : 'badge-danger'}`}
-                            >
-                              {probe.reachable ? 'erreichbar' : (probe.reason ?? 'weg')}
-                            </span>
-                          ) : null}
+                          {probe ? <StateBadge state={reachState(probe)} title={probe.reason} /> : null}
                         </div>
                       )
                     })}
                   </dd>
                 </>
               ) : null}
-              <dt>Angelegt</dt>
+              <dt>Created</dt>
               <dd>{formatDate(s.createdAt)}</dd>
               {s.exitCode !== null && s.exitCode !== undefined && !s.running ? (
                 <>
-                  <dt>Exit-Code</dt>
+                  <dt>Exit code</dt>
                   <dd>{s.exitCode}</dd>
                 </>
               ) : null}
             </dl>
-          </section>
+            {isLoom ? (
+              <SecretField
+                value={loomKey}
+                revealing={revealKey.isPending}
+                onReveal={async () => {
+                  try {
+                    await revealKey.mutateAsync()
+                  } catch {
+                    // Reported by the mutation's toast.
+                  }
+                }}
+                hint={loomKey === '' ? 'No API key stored.' : undefined}
+              />
+            ) : null}
+          </Section>
 
-          <section className="card">
-            <div className="card-head">
-              <h2>Erreichbarkeit</h2>
-              <div className="row">
+          <Section
+            title="Reachability"
+            actions={
+              <>
                 {isRpc && s.running ? (
                   <button
                     type="button"
@@ -368,28 +341,19 @@ export function ServerDetail() {
                     disabled={health.isFetching}
                     onClick={() => health.refetch()}
                   >
-                    {health.isFetching ? 'Prüft …' : 'Erneut prüfen'}
+                    {health.isFetching ? 'Checking…' : 'Check again'}
                   </button>
                 ) : null}
-                {health.data ? (
-                  <span className={`badge ${health.data.reachable ? 'badge-ok' : 'badge-warn'}`}>
-                    {health.data.reachable ? 'antwortet' : health.data.loading ? 'lädt' : 'keine Antwort'}
-                  </span>
-                ) : null}
-              </div>
-            </div>
+                {s.running && health.data ? <StateBadge state={reachState(health.data)} /> : null}
+              </>
+            }
+          >
             {s.running ? (
               <dl className="kv">
-                <dt>Endpunkt</dt>
-                <dd>
-                  {s.role === 'rpc'
-                    ? `${s.hostPort} (RPC, kein HTTP)`
-                    : s.role === 'media'
-                      ? `http://${s.bindAddress === '0.0.0.0' ? '<host>' : s.bindAddress}:${s.hostPort}/api/v1`
-                      : `http://<host>:${s.hostPort}/v1`}
-                </dd>
+                <dt>Endpoint</dt>
+                <dd className="mono">{endpointLabel(s)}</dd>
                 <dt>Status</dt>
-                <dd>{health.data?.status ?? health.data?.reason ?? 'wird geprüft …'}</dd>
+                <dd>{health.data?.status ?? health.data?.reason ?? 'Checking…'}</dd>
                 {isMedia && playground?.note ? (
                   <>
                     <dt>Playground</dt>
@@ -398,98 +362,109 @@ export function ServerDetail() {
                 ) : null}
                 {isMedia && media.data?.container?.name === name && media.data.service ? (
                   <>
-                    <dt>Geladen</dt>
+                    <dt>Loaded</dt>
                     <dd className="small">
                       {media.data.service.resident
                         ? `${media.data.service.resident.model} / ${media.data.service.resident.profile}`
-                        : (media.data.service.error ?? 'nichts — das erste Modell lädt mit dem ersten Auftrag')}
+                        : (media.data.service.error ??
+                          'Nothing yet — the first model loads with the first job.')}
                     </dd>
                   </>
                 ) : null}
                 {isRpc ? (
                   <>
-                    <dt>Hinweis</dt>
+                    <dt>Note</dt>
                     <dd className="small faint">
-                      Jede Prüfung ist ein TCP-Verbindungsaufbau und taucht im Log des Workers als
-                      „Accepted client connection / Client connection closed“ auf. Deshalb wird
-                      hier nicht automatisch gepollt.
+                      Each check is a TCP connection and shows up in the worker’s log as “Accepted client
+                      connection / Client connection closed”, so it is not polled automatically.
                     </dd>
                   </>
                 ) : null}
               </dl>
             ) : (
-              <p className="muted small">Der Container läuft nicht.</p>
+              <p className="muted small">The server is not running.</p>
             )}
-          </section>
+          </Section>
 
           {isRpc ? (
-            <section className="card">
-              <div className="card-head">
-                <h2>Tensor-Cache</h2>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  disabled={s.running || !cache.data?.exists || clearCache.isPending}
-                  title={s.running ? 'Erst den Worker stoppen' : undefined}
-                  onClick={() => setConfirmClear(true)}
-                >
-                  Leeren
-                </button>
-              </div>
+            <Section
+              title="Tensor cache"
+              actions={
+                <>
+                  {s.running ? <span className="small faint">Stop the worker first.</span> : null}
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-danger"
+                    disabled={s.running || !cache.data?.exists || clearCache.isPending}
+                    onClick={() => setConfirmClear(true)}
+                  >
+                    Clear
+                  </button>
+                </>
+              }
+            >
               <dl className="kv">
-                <dt>Belegt</dt>
+                <dt>Used</dt>
                 <dd>
                   {cache.isLoading
-                    ? 'wird ermittelt …'
+                    ? 'Checking…'
                     : cache.isError
-                      ? (cache.error?.message ?? 'unbekannt')
-                      : `${formatBytes(cache.data?.bytes ?? 0)} in ${cache.data?.files ?? 0} Dateien`}
+                      ? (cache.error?.message ?? 'Unknown')
+                      : `${formatBytes(cache.data?.bytes ?? 0)} in ${plural(cache.data?.files ?? 0, 'file')}`}
                 </dd>
                 <dt>Volume</dt>
                 <dd>{cache.data?.volume ?? '–'}</dd>
               </dl>
               <p className="muted small">
-                Der Worker legt hier jeden empfangenen Tensor ab, damit derselbe Modellstart beim
-                nächsten Mal von der lokalen Platte kommt statt erneut übers Netz. Nichts räumt das
-                auf — jedes je bediente Modell bleibt liegen. Leeren kostet nur einen langsameren
-                nächsten Start.
+                The worker stores every tensor it receives here, so the same model start comes from the local
+                disk next time instead of over the network again. Nothing tidies it up — every model ever
+                served stays. Clearing it only costs a slower next start.
               </p>
-            </section>
+            </Section>
           ) : null}
 
           {isMedia && media.data ? <MediaAccessCard name={name} status={media.data} /> : null}
 
           {s.command ? (
-            <section className="card" style={{ gridColumn: '1 / -1' }}>
-              <div className="card-head">
-                <h2>Aufruf im Container</h2>
-                <span className="small faint">
-                  Vergleichbar mit einem manuellen run-llama-server.sh-Start
-                </span>
-              </div>
-              <pre className="logbox" style={{ height: 'auto', maxHeight: 200 }}>
-                {s.command.join(' ')}
-              </pre>
-            </section>
+            <Section
+              className="span-all"
+              title="Command in the container"
+              description={
+                isRpc || isMedia || isLoom
+                  ? undefined
+                  : 'Comparable to starting it by hand with run-llama-server.sh.'
+              }
+            >
+              <pre className="logbox logbox-sm">{s.command.join(' ')}</pre>
+            </Section>
           ) : null}
         </div>
+      ) : (
+        <div className="empty">Loading…</div>
+      )}
+
+      <LogView name={name} />
+
+      {confirmRemove ? (
+        <RemoveServerDialog
+          name={name}
+          busy={remove.isPending}
+          onConfirm={() => remove.mutate()}
+          onClose={() => setConfirmRemove(false)}
+        />
       ) : null}
-
-      <section className="card">
-        <LogView name={name} />
-      </section>
-
       {confirmClear ? (
         <ConfirmDialog
-          title="Tensor-Cache leeren"
+          title="Clear tensor cache"
           danger
-          confirmLabel="Leeren"
+          confirmLabel="Clear"
+          busyLabel="Clearing…"
           busy={clearCache.isPending}
           message={
             <p>
-              {formatBytes(cache.data?.bytes ?? 0)} in {cache.data?.files ?? 0} Dateien werden
-              gelöscht. Der nächste Start dieses Workers überträgt die Gewichte wieder vollständig
-              über das Netz — das kostet Zeit, aber nichts geht verloren.
+              {formatBytes(cache.data?.bytes ?? 0)} in {plural(cache.data?.files ?? 0, 'file')} are deleted.
+              The next start of this worker transfers the weights over the network in full again — that takes
+              time, but nothing is lost.
             </p>
           }
           onConfirm={() => clearCache.mutate()}
@@ -499,6 +474,7 @@ export function ServerDetail() {
       {profileDraft ? (
         <ProfileDialog
           profile={profileDraft}
+          title="Save as profile"
           onClose={() => setProfileDraft(null)}
           onSaved={() => {
             setProfileDraft(null)

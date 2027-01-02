@@ -1,16 +1,32 @@
 import { useEffect, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 
-import { get, post, qs } from '../api/client.js'
+import { post } from '../api/client.js'
 import { Modal } from '../components/Modal.jsx'
 import { ModelPicker } from '../components/ModelPicker.jsx'
 import { useToast } from '../components/Toast.jsx'
-import { formatBytes } from '../components/format.js'
+import { formatBytes, formatNumber, plural } from '../components/format.js'
+import { CheckboxField } from '../components/ui.jsx'
+import { LoomCatalogPicker, useLoomPackageInfo } from './models/LoomCatalogPicker.jsx'
+import { PresetSelect } from '../components/PresetSelect.jsx'
+import { defaultPackageName } from './models/packageName.js'
 
 const MODE = {
-  copy: { badge: 'badge-ok', label: 'Gleiches Layout', text: 'Jeder Tensor hat denselben Namen, dieselbe Form und denselben Typ wie in der Vorlage. Die Gewichte werden unverändert übernommen — verlustfrei.' },
-  requantize: { badge: 'badge-warn', label: 'Andere Typen', text: 'Gleiche Tensoren, aber andere Quantisierung. Die Quelle wird mit einer Importance-Matrix in die Typen der Vorlage quantisiert.' },
-  incompatible: { badge: 'badge-danger', label: 'Passt nicht', text: 'Die Quelle hat andere Tensoren als die Vorlage — meist ein anderes Basismodell.' },
+  copy: {
+    badge: 'badge-ok',
+    label: 'Same layout',
+    text: 'Every tensor has the same name, shape and type as in the template. The weights are taken over unchanged — lossless.',
+  },
+  requantize: {
+    badge: 'badge-warn',
+    label: 'Other types',
+    text: 'The same tensors, but a different quantisation. The source is quantised to the template’s types with an importance matrix.',
+  },
+  incompatible: {
+    badge: 'badge-danger',
+    label: 'Does not fit',
+    text: 'The source has other tensors than the template — usually a different base model.',
+  },
 }
 
 /**
@@ -22,25 +38,13 @@ export function LoomConvertDialog({ onClose }) {
   const toast = useToast()
   const queryClient = useQueryClient()
   const [source, setSource] = useState('')
-  const [query, setQuery] = useState('')
-  const [search, setSearch] = useState('')
   const [repo, setRepo] = useState(null)
   const [preset, setPreset] = useState('')
   const [name, setName] = useState('')
   const [verify, setVerify] = useState(true)
   const [analysis, setAnalysis] = useState(null)
 
-  const catalog = useQuery({
-    queryKey: ['loom-catalog', search],
-    queryFn: () => get(`/models/loom/catalog${qs({ q: search })}`),
-    staleTime: 5 * 60_000,
-  })
-  const info = useQuery({
-    queryKey: ['loom-info', repo],
-    queryFn: () => get(`/models/loom/info${qs({ repo })}`),
-    enabled: Boolean(repo),
-    staleTime: 10 * 60_000,
-  })
+  const info = useLoomPackageInfo(repo)
   const pkg = info.data?.package
   useEffect(() => {
     if (pkg) setPreset(pkg.presets.length === 1 ? '' : (pkg.presets[0]?.name ?? ''))
@@ -51,31 +55,38 @@ export function LoomConvertDialog({ onClose }) {
   const check = useMutation({
     mutationFn: () => post('/models/loom/convert/check', body()),
     onSuccess: (data) => setAnalysis(data.analysis),
-    onError: (err) => toast.error(err),
   })
   const convert = useMutation({
     mutationFn: () => post('/models/loom/convert', { ...body(), name, verify }),
     onSuccess: () => {
-      toast.success('Umwandlung läuft — der Fortschritt steht in der Liste.')
+      toast.success('Conversion started — progress is shown under “Conversions”.')
       queryClient.invalidateQueries({ queryKey: ['jobs', 'loom-convert'] })
       onClose()
     },
-    onError: (err) => toast.error(err),
   })
 
   const mode = analysis ? MODE[analysis.mode] : null
+  const error = check.error ?? convert.error
   return (
     <Modal
-      title="Eigene GGUF als Loom-Paket"
+      title="Convert GGUF"
       wide
-      onClose={onClose}
+      onClose={convert.isPending ? () => {} : onClose}
       footer={
         <>
           <button type="button" className="btn" onClick={onClose} disabled={convert.isPending}>
-            Abbrechen
+            Cancel
           </button>
-          <button type="button" className="btn" disabled={!source || !pkg || check.isPending} onClick={() => check.mutate()}>
-            {check.isPending ? 'Prüft …' : 'Prüfen'}
+          <button
+            type="button"
+            className="btn"
+            disabled={!source || !pkg || check.isPending || convert.isPending}
+            onClick={() => {
+              convert.reset()
+              check.mutate()
+            }}
+          >
+            {check.isPending ? 'Checking…' : 'Check'}
           </button>
           <button
             type="button"
@@ -83,81 +94,49 @@ export function LoomConvertDialog({ onClose }) {
             disabled={!analysis || analysis.mode === 'incompatible' || !name || convert.isPending}
             onClick={() => convert.mutate()}
           >
-            {convert.isPending ? 'Startet …' : 'Umwandeln'}
+            {convert.isPending ? 'Starting…' : 'Convert'}
           </button>
         </>
       }
     >
       <div className="stack">
         <p className="small faint">
-          Loom-Programme sind für die Tensor-Typen einer bestimmten GGUF erzeugt, finden die Tensoren aber über ihre
-          Namen. Eine Variante desselben Modells — feinjustiert, abliteriert — läuft deshalb mit den Programmen eines
-          Pakets für das Basismodell, wenn ihre Gewichte im Layout dieses Pakets geschrieben werden.
+          Loom programs are generated for the tensor types of one particular GGUF, but find the tensors by
+          their names. A variant of the same model — fine-tuned, abliterated — therefore runs with the
+          programs of a package for the base model, once its weights are written in that package’s layout.
         </p>
 
-        <div className="field">
-          <label>Quelle (eigene GGUF)</label>
+        <div className="field" role="group" aria-labelledby="convert-source-label">
+          <span id="convert-source-label" className="small muted">
+            Source (a GGUF of one’s own)
+          </span>
           <ModelPicker
             value={source}
             onChange={(path) => {
               setSource(path)
-              setName(path.split('/')[0].replace(/-GGUF$/i, '').replace(/[^A-Za-z0-9._-]/g, '-'))
+              setName(defaultPackageName(path.split('/')[0]))
             }}
           />
-          {source ? <p className="small mono faint">{source}</p> : null}
+          {source ? <span className="hint mono">{source}</span> : null}
         </div>
 
-        <div className="field">
-          <label>Vorlage (Loom-Paket für dasselbe Basismodell)</label>
-          <div className="row">
-            <input
-              className="grow"
-              type="search"
-              placeholder="Suchen, z. B. qwen3.8"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault()
-                  setSearch(query.trim())
-                }
-              }}
-            />
-            <button type="button" className="btn" onClick={() => setSearch(query.trim())}>
-              Suchen
-            </button>
-          </div>
-          <div className="picker" style={{ maxHeight: 200 }}>
-            {(catalog.data?.packages ?? []).map((p) => (
-              <button
-                type="button"
-                key={p.repo}
-                className={`picker-item${p.repo === repo ? ' selected' : ''}`}
-                onClick={() => setRepo(p.repo)}
-              >
-                <span className="grow truncate mono">{p.repo.replace(/^loom-fun\//, '')}</span>
-              </button>
-            ))}
-          </div>
+        <div className="field" role="group" aria-labelledby="convert-template-label">
+          <span id="convert-template-label" className="small muted">
+            Template (a Loom package for the same base model)
+          </span>
+          <LoomCatalogPicker value={repo} onChange={setRepo} placeholder="Search, e.g. qwen3.8" compact />
+          {repo && info.isLoading ? <span className="hint">Reading the package…</span> : null}
+          {info.isError ? <div className="alert alert-danger small">{info.error.message}</div> : null}
           {pkg ? (
             <span className="hint">
               {pkg.title}
-              {pkg.baseModel ? ` — gebaut für ${pkg.baseModel}` : ''}
+              {pkg.baseModel ? ` — built for ${pkg.baseModel}` : ''}
             </span>
           ) : null}
         </div>
 
         {pkg && pkg.presets.length > 1 ? (
-          <div className="field">
-            <label htmlFor="convert-preset">Preset</label>
-            <select id="convert-preset" value={preset} onChange={(e) => setPreset(e.target.value)}>
-              {pkg.presets.map((p) => (
-                <option key={p.name} value={p.name}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          <PresetSelect id="convert-preset" presets={pkg.presets} value={preset} onChange={setPreset} />
         ) : null}
 
         {analysis ? (
@@ -165,22 +144,35 @@ export function LoomConvertDialog({ onClose }) {
             <div className="row">
               <span className={`badge ${mode.badge}`}>{mode.label}</span>
               <span className="small faint">
-                {analysis.template.files} Datei(en), {formatBytes(analysis.template.bytes)} im Layout von {analysis.template.repo}
+                {plural(analysis.template.files, 'file')}, {formatBytes(analysis.template.bytes)} in the
+                layout of {analysis.template.repo}
               </span>
             </div>
             <p className="small">{mode.text}</p>
             {analysis.mode === 'requantize' ? (
               <p className="small">
-                {analysis.mismatched} Tensoren:{' '}
+                {plural(analysis.mismatched, 'tensor')}:{' '}
                 {Object.entries(analysis.typeChanges)
                   .map(([k, n]) => `${n}× ${k}`)
                   .join(', ')}
-                . Quelle {analysis.sourceBits?.toFixed(1)} Bit/Gewicht, Ziel {analysis.targetBits?.toFixed(1)}.
+                . Source{' '}
+                {formatNumber(analysis.sourceBits, {
+                  minimumFractionDigits: 1,
+                  maximumFractionDigits: 1,
+                })}{' '}
+                bits/weight, target{' '}
+                {formatNumber(analysis.targetBits, {
+                  minimumFractionDigits: 1,
+                  maximumFractionDigits: 1,
+                })}
+                .
               </p>
             ) : null}
             {analysis.mode === 'incompatible' ? (
               <p className="small mono">
-                {analysis.missingCount ? `${analysis.missingCount} Tensoren fehlen, z. B. ${analysis.missing.slice(0, 3).join(', ')}` : analysis.shape.slice(0, 3).join('; ')}
+                {analysis.missingCount
+                  ? `${plural(analysis.missingCount, 'tensor')} missing, e.g. ${analysis.missing.slice(0, 3).join(', ')}`
+                  : analysis.shape.slice(0, 3).join('; ')}
               </p>
             ) : null}
             {analysis.warnings.map((w) => (
@@ -194,19 +186,22 @@ export function LoomConvertDialog({ onClose }) {
         {analysis && analysis.mode !== 'incompatible' ? (
           <>
             <div className="field">
-              <label htmlFor="convert-name">Verzeichnis</label>
+              <label htmlFor="convert-name">Directory</label>
               <input id="convert-name" type="text" value={name} onChange={(e) => setName(e.target.value)} />
               <span className="hint">
-                Unter <code>loom/{name || '…'}</code>.
+                Below <code>loom/{name || '…'}</code> in the model directory.
               </span>
             </div>
-            <label className="row small">
-              <input type="checkbox" style={{ width: 'auto' }} checked={verify} onChange={(e) => setVerify(e.target.checked)} />
-              Qualität prüfen (KL-Divergenz gegen die Quelle). Dafür muss das Modell ({formatBytes(analysis.sourceBytes)}) in den
-              freien Speicher passen — laufende Server vorher stoppen.
-            </label>
+            <CheckboxField
+              label="Check the quality (KL divergence against the source)"
+              hint={`The model (${formatBytes(analysis.sourceBytes)}) has to fit into free memory for this — stop running servers first.`}
+              checked={verify}
+              onChange={setVerify}
+            />
           </>
         ) : null}
+
+        {error ? <div className="alert alert-danger small">{error.message}</div> : null}
       </div>
     </Modal>
   )

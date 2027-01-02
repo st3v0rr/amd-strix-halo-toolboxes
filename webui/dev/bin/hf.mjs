@@ -102,7 +102,7 @@ function step() {
 
 process.on('SIGINT', () => {
   // Real hf leaves partials behind so the next run resumes; keep that faithful.
-  process.stderr.write('\nAbgebrochen.\n')
+  process.stderr.write('\nCancelled.\n')
   process.exit(130)
 })
 

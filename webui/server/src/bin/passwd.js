@@ -63,7 +63,7 @@ async function main() {
   if (nameIndex >= 0) {
     if (!newUsername || !USERNAME_RE.test(newUsername)) {
       process.stderr.write(
-        'Ungültiger Benutzername. Erlaubt sind Buchstaben, Ziffern und . _ - @ + (max. 64 Zeichen).\n',
+        'Invalid username. Allowed are letters, digits and . _ - @ + (at most 64 characters).\n',
       )
       process.exit(1)
     }
@@ -80,16 +80,16 @@ async function main() {
   } else if (args.includes('--stdin')) {
     password = await readStdin()
   } else {
-    password = await readHidden('Neues Passwort: ')
-    const again = await readHidden('Wiederholen:    ')
+    password = await readHidden('New password: ')
+    const again = await readHidden('Repeat:       ')
     if (password !== again) {
-      process.stderr.write('Die Passwörter stimmen nicht überein.\n')
+      process.stderr.write('The passwords do not match.\n')
       process.exit(1)
     }
   }
 
   if (password !== null && (!password || password.length < 8)) {
-    process.stderr.write('Das Passwort muss mindestens 8 Zeichen haben.\n')
+    process.stderr.write('The password must have at least 8 characters.\n')
     process.exit(1)
   }
 
@@ -106,13 +106,13 @@ async function main() {
   await store.flush()
 
   if (generated) {
-    process.stdout.write(`\n  Neues Passwort: ${password}\n\n`)
+    process.stdout.write(`\n  New password: ${password}\n\n`)
   }
-  const what = [newUsername ? 'Benutzername' : null, hash ? 'Passwort' : null]
+  const what = [newUsername ? 'Username' : null, hash ? 'password' : null]
     .filter(Boolean)
-    .join(' und ')
-  process.stdout.write(`${what} für '${store.data.username}' gesetzt (${configFile}).\n`)
-  process.stdout.write('Angemeldete Sitzungen wurden beendet.\n')
+    .join(' and ')
+  process.stdout.write(`${what.charAt(0).toUpperCase()}${what.slice(1)} set for “${store.data.username}” (${configFile}).\n`)
+  process.stdout.write('Signed-in sessions were ended.\n')
 }
 
 main().catch((err) => {

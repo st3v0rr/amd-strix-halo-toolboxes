@@ -41,7 +41,7 @@ export function apiRoutes(ctx) {
   router.use('/updates', updateRoutes(ctx))
 
   router.use((req, res, next) => {
-    next(notFound(`Unbekannter API-Endpunkt: ${req.method} ${req.originalUrl}`))
+    next(notFound(`Unknown API endpoint: ${req.method} ${req.originalUrl}.`))
   })
 
   return router

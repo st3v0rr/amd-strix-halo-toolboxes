@@ -1,6 +1,6 @@
 /**
  * The media API's rules, shared by the server (which enforces them) and the web
- * client (which checks while you type and builds the playground link).
+ * client (which checks while typing and builds the playground link).
  *
  * Free of Node built-ins and browser globals, like everything under shared/.
  * The key rules mirror toolboxes_media_api/src/media_api/config.py: a key the
@@ -51,17 +51,66 @@ export const MEDIA_MAX_SECRET_LENGTH = 512
  * rather than a copy of it that could fall behind.
  */
 export const MEDIA_LIMITS = Object.freeze([
-  { key: 'maxQueuedJobs', env: 'MEDIA_MAX_QUEUED_JOBS', label: 'Wartende Aufträge', min: 1, max: 10_000, int: true },
-  { key: 'maxUploadBytes', env: 'MEDIA_MAX_UPLOAD_BYTES', label: 'Upload-Größe (Bytes)', min: 1024, max: 512 * 1024 * 1024, int: true },
-  { key: 'maxAudioUploadBytes', env: 'MEDIA_MAX_AUDIO_UPLOAD_BYTES', label: 'Audio-Upload-Größe (Bytes)', min: 1024, max: 8 * 1024 * 1024 * 1024, int: true },
-  { key: 'maxAudioSeconds', env: 'MEDIA_MAX_AUDIO_SECONDS', label: 'Audio-Länge (s)', min: 1, max: 24 * 3600, int: true },
-  { key: 'maxPromptChars', env: 'MEDIA_MAX_PROMPT_CHARS', label: 'Prompt-Länge (Zeichen)', min: 1, max: 100_000, int: true },
-  { key: 'maxWidth', env: 'MEDIA_MAX_WIDTH', label: 'Breite (px)', min: 64, max: 8192, int: true },
-  { key: 'maxHeight', env: 'MEDIA_MAX_HEIGHT', label: 'Höhe (px)', min: 64, max: 8192, int: true },
-  { key: 'maxFrames', env: 'MEDIA_MAX_FRAMES', label: 'Video-Frames', min: 1, max: 2000, int: true },
-  { key: 'maxSteps', env: 'MEDIA_MAX_STEPS', label: 'Schritte', min: 1, max: 1000, int: true },
-  { key: 'resultTtlHours', env: 'MEDIA_RESULT_TTL_HOURS', label: 'Ergebnisse aufbewahren (h)', min: 0.01, max: 24 * 365, int: false },
-  { key: 'maxRetainedJobs', env: 'MEDIA_MAX_RETAINED_JOBS', label: 'Aufbewahrte Aufträge', min: 1, max: 1_000_000, int: true },
+  {
+    key: 'maxQueuedJobs',
+    env: 'MEDIA_MAX_QUEUED_JOBS',
+    label: 'Queued jobs',
+    min: 1,
+    max: 10_000,
+    int: true,
+  },
+  {
+    key: 'maxUploadBytes',
+    env: 'MEDIA_MAX_UPLOAD_BYTES',
+    label: 'Upload size (bytes)',
+    min: 1024,
+    max: 512 * 1024 * 1024,
+    int: true,
+  },
+  {
+    key: 'maxAudioUploadBytes',
+    env: 'MEDIA_MAX_AUDIO_UPLOAD_BYTES',
+    label: 'Audio upload size (bytes)',
+    min: 1024,
+    max: 8 * 1024 * 1024 * 1024,
+    int: true,
+  },
+  {
+    key: 'maxAudioSeconds',
+    env: 'MEDIA_MAX_AUDIO_SECONDS',
+    label: 'Audio length (s)',
+    min: 1,
+    max: 24 * 3600,
+    int: true,
+  },
+  {
+    key: 'maxPromptChars',
+    env: 'MEDIA_MAX_PROMPT_CHARS',
+    label: 'Prompt length (characters)',
+    min: 1,
+    max: 100_000,
+    int: true,
+  },
+  { key: 'maxWidth', env: 'MEDIA_MAX_WIDTH', label: 'Width (px)', min: 64, max: 8192, int: true },
+  { key: 'maxHeight', env: 'MEDIA_MAX_HEIGHT', label: 'Height (px)', min: 64, max: 8192, int: true },
+  { key: 'maxFrames', env: 'MEDIA_MAX_FRAMES', label: 'Video frames', min: 1, max: 2000, int: true },
+  { key: 'maxSteps', env: 'MEDIA_MAX_STEPS', label: 'Steps', min: 1, max: 1000, int: true },
+  {
+    key: 'resultTtlHours',
+    env: 'MEDIA_RESULT_TTL_HOURS',
+    label: 'Keep results (h)',
+    min: 0.01,
+    max: 24 * 365,
+    int: false,
+  },
+  {
+    key: 'maxRetainedJobs',
+    env: 'MEDIA_MAX_RETAINED_JOBS',
+    label: 'Retained jobs',
+    min: 1,
+    max: 1_000_000,
+    int: true,
+  },
 ])
 
 export const MEDIA_MEMORY_CHECKS = Object.freeze(['strict', 'warn', 'off'])
@@ -74,13 +123,13 @@ export const MEDIA_BACKENDS = Object.freeze(['real', 'mock'])
  */
 export function checkMediaApiKey(value) {
   const key = String(value ?? '')
-  if (!key) return 'Der Schlüssel ist leer.'
-  if (/\s/.test(key)) return 'Der Schlüssel darf keine Leerzeichen oder Zeilenumbrüche enthalten.'
+  if (!key) return 'The API key is empty.'
+  if (/\s/.test(key)) return 'The API key must not contain spaces or line breaks.'
   if (MEDIA_PLACEHOLDER_KEYS.includes(key.toLowerCase())) {
-    return 'Das ist der Platzhalter aus der Beispielkonfiguration, kein Schlüssel.'
+    return 'That is the placeholder from the example configuration, not an API key.'
   }
-  if (key.length < MEDIA_MIN_KEY_LENGTH) return `Mindestens ${MEDIA_MIN_KEY_LENGTH} Zeichen.`
-  if (key.length > MEDIA_MAX_SECRET_LENGTH) return `Höchstens ${MEDIA_MAX_SECRET_LENGTH} Zeichen.`
+  if (key.length < MEDIA_MIN_KEY_LENGTH) return `At least ${MEDIA_MIN_KEY_LENGTH} characters.`
+  if (key.length > MEDIA_MAX_SECRET_LENGTH) return `At most ${MEDIA_MAX_SECRET_LENGTH} characters.`
   return null
 }
 
@@ -91,12 +140,12 @@ export function checkMediaApiKey(value) {
 export function checkMediaSessionSecret(value, apiKey) {
   const secret = String(value ?? '')
   if (MEDIA_PLACEHOLDER_KEYS.includes(secret.toLowerCase())) {
-    return 'Das ist der Platzhalter aus der Beispielkonfiguration.'
+    return 'That is the placeholder from the example configuration.'
   }
   if (secret.length < MEDIA_MIN_SESSION_SECRET_LENGTH) {
-    return `Mindestens ${MEDIA_MIN_SESSION_SECRET_LENGTH} Zeichen.`
+    return `At least ${MEDIA_MIN_SESSION_SECRET_LENGTH} characters.`
   }
-  if (secret === apiKey) return 'Das Sitzungsgeheimnis muss sich vom API-Schlüssel unterscheiden.'
+  if (secret === apiKey) return 'The session secret must differ from the API key.'
   return null
 }
 
@@ -179,10 +228,10 @@ export function mediaPlaygroundLink(config, pageHostname) {
       url: null,
       remote: false,
       note:
-        `Der Dienst ist nur an ${bind} gebunden und von diesem Browser aus nicht erreichbar. ` +
-        `Per SSH-Tunnel (ssh -L ${port}:127.0.0.1:${port} <box>) öffnet sich die Oberfläche ` +
-        `unter http://127.0.0.1:${port}/ui/ — oder einen TLS-Reverse-Proxy davorsetzen und seine ` +
-        'Adresse als öffentliche URL eintragen.',
+        `The service is bound to ${bind} only and cannot be reached from this browser. ` +
+        `Through an SSH tunnel (ssh -L ${port}:127.0.0.1:${port} <box>) the interface opens ` +
+        `at http://127.0.0.1:${port}/ui/ — or put a TLS reverse proxy in front and enter its ` +
+        'address as the public URL.',
     }
   }
 
@@ -193,7 +242,7 @@ export function mediaPlaygroundLink(config, pageHostname) {
     remote: !isLoopbackAddress(host),
     note: isLoopbackAddress(host)
       ? null
-      : 'Unverschlüsseltes HTTP: Schlüssel und Anmeldung gehen im Klartext über das Netz.',
+      : 'Unencrypted HTTP: API key and sign-in travel over the network in plain text.',
   }
 }
 
@@ -205,12 +254,12 @@ export function mediaPlaygroundLink(config, pageHostname) {
  */
 export function mediaProfileState(profile) {
   if (profile?.status === 'unsupported') {
-    return { key: 'unsupported', label: 'nicht unterstützt', badge: '' }
+    return { key: 'unsupported', label: 'Not supported', badge: '' }
   }
-  if (profile?.available) return { key: 'ready', label: 'bereit', badge: 'badge-ok' }
+  if (profile?.available) return { key: 'ready', label: 'Ready', badge: 'badge-ok' }
   const tasks = Object.values(profile?.tasks_available ?? {})
-  if (tasks.some(Boolean)) return { key: 'partial', label: 'teilweise', badge: 'badge-info' }
-  return { key: 'missing', label: 'fehlt', badge: 'badge-warn' }
+  if (tasks.some(Boolean)) return { key: 'partial', label: 'Partial', badge: 'badge-info' }
+  return { key: 'missing', label: 'Missing', badge: 'badge-warn' }
 }
 
 /**
@@ -225,45 +274,45 @@ export function mediaConfigWarnings(config) {
   if (/^https:/i.test(config.publicUrl ?? '') && !config.cookieSecure) {
     out.push({
       level: 'warn',
-      text: 'Hinter einem HTTPS-Proxy sollte „Sitzungs-Cookie nur über HTTPS“ eingeschaltet sein.',
+      text: 'Behind an HTTPS proxy, the session cookie should be sent over HTTPS only (cookieSecure in media-api.json).',
     })
   }
   if (config.allowDownloads) {
     out.push({
       level: 'warn',
       text:
-        'Der Dienst lädt fehlende Modelle beim ersten Auftrag selbst und braucht dafür einen ' +
-        'beschreibbaren Modell-Mount. Die Media API rät davon ab — besser über „Laden“ auf dieser Seite.',
+        'The service downloads missing models itself on the first job and needs a ' +
+        'writable models mount for that. The Media API advises against it — use “Download” on this page instead.',
     })
   } else if (config.modelsReadOnly === false) {
     out.push({
       level: 'warn',
-      text: 'Der Modell-Mount ist beschreibbar, obwohl der Dienst nichts herunterladen darf.',
+      text: 'The models mount is writable although the service may not download anything.',
     })
   }
   if (config.backend === 'real' && config.memoryCheck === 'off') {
     out.push({
       level: 'warn',
-      text: 'Ohne Speicherprüfung kann ein großes Modell neben llama-server die Box ins Swappen treiben.',
+      text: 'Without a memory check, a large model next to llama-server can drive the box into swapping.',
     })
   }
   if (config.backend === 'mock') {
     out.push({
       level: 'warn',
-      text: 'Mock-Backend: keine GPU, keine Modelle — die Ergebnisse sind Testbilder.',
+      text: 'Mock backend: no GPU, no models — the results are test images.',
     })
   }
   return out
 }
 
-/** German names for the service's task ids. */
+/** Display names for the service's task ids. */
 export const MEDIA_TASK_LABEL = Object.freeze({
-  'text-to-image': 'Text → Bild',
-  'image-edit': 'Bild bearbeiten',
-  'text-to-video': 'Text → Video',
-  'image-to-video': 'Bild → Video',
-  'start-end-to-video': 'Start/Ende → Video',
-  'reference-to-video': 'Referenz → Video',
-  'speech-to-text': 'Sprache → Text',
-  'speaker-diarization': 'Sprecher erkennen',
+  'text-to-image': 'Text → image',
+  'image-edit': 'Edit image',
+  'text-to-video': 'Text → video',
+  'image-to-video': 'Image → video',
+  'start-end-to-video': 'Start/end → video',
+  'reference-to-video': 'Reference → video',
+  'speech-to-text': 'Speech → text',
+  'speaker-diarization': 'Speaker diarization',
 })

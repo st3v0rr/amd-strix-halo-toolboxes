@@ -95,7 +95,7 @@ const failing = {
   description: 'the API says no',
   inputSchema: { type: 'object', properties: {} },
   run: async () => {
-    throw new ToolError('Modell wird benutzt.', {
+    throw new ToolError('Model is in use.', {
       status: 409,
       code: 'conflict',
       details: { servers: ['qwen'] },
@@ -152,7 +152,7 @@ test('tools/call returns the result as text', async () => {
 test('an API refusal becomes a tool error the model can read, details included', async () => {
   const reply = await handler({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'fail' } })
   assert.equal(reply.result.isError, true)
-  assert.match(reply.result.content[0].text, /409 \(conflict\): Modell wird benutzt\./)
+  assert.match(reply.result.content[0].text, /409 \(conflict\): Model is in use\./)
   assert.match(reply.result.content[0].text, /qwen/)
 })
 
@@ -308,13 +308,13 @@ test('wait_for_job returns as soon as the job is finished', async () => {
       polls += 1
       return {
         job: { id: 'j1', status: polls < 2 ? 'running' : 'done' },
-        logs: [{ seq: 1, value: 'fertig' }],
+        logs: [{ seq: 1, value: 'done' }],
       }
     },
   })
   const result = await tool('wait_for_job').run({ id: 'j1', timeoutSeconds: 10 }, api)
   assert.equal(result.finished, true)
-  assert.deepEqual(result.logs, ['fertig'])
+  assert.deepEqual(result.logs, ['done'])
 })
 
 test('the overview leaves out the sparkline history', async () => {

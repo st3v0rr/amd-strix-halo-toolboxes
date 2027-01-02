@@ -210,7 +210,15 @@ code, pre, .mono { font-family: var(--mono); font-size: 12.5px; }
 
 .field { display: flex; flex-direction: column; gap: var(--space-1); }
 .field label { font-size: 12.5px; font-weight: 500; color: var(--text-muted); }
-.field .hint { font-size: 12px; color: var(--text-faint); }
+.hint { font-size: 12px; color: var(--text-faint); }
+.hint-error { color: var(--danger); }
+
+/* A checkbox with its label (and hint) to the right: CheckboxField. */
+.check { display: flex; align-items: flex-start; gap: var(--space-2); }
+.check input { margin: 3px 0 0; flex: none; }
+.check label { font-size: 13px; color: var(--text); cursor: pointer; }
+/* A field spanning every column of a .form-grid. */
+.span-all { grid-column: 1 / -1; }
 
 input[type='text'],
 input[type='password'],
@@ -253,6 +261,7 @@ textarea:focus-visible,
   font-weight: 600;
   background: var(--bg-inset);
   color: var(--text-muted);
+  white-space: nowrap;
 }
 .badge-ok { background: var(--ok-dim); color: var(--ok); }
 .badge-warn { background: var(--warn-dim); color: var(--warn); }
@@ -289,8 +298,10 @@ textarea:focus-visible,
   gap: var(--space-3);
   align-items: flex-start;
 }
+.toast-group { display: contents; }
 .toast-error { border-color: var(--danger); }
 .toast-success { border-color: var(--ok); }
+.toast-info { border-color: var(--info); }
 
 /* ---------- login ---------- */
 
@@ -316,25 +327,37 @@ textarea:focus-visible,
 .wrap { flex-wrap: wrap; }
 .stack { display: flex; flex-direction: column; gap: var(--space-3); }
 .stack-sm { display: flex; flex-direction: column; gap: var(--space-2); }
+.stack-xs { display: flex; flex-direction: column; gap: 2px; }
+.row-end { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 .grow { flex: 1; min-width: 0; }
 .muted { color: var(--text-muted); }
 .faint { color: var(--text-faint); }
 .small { font-size: 12.5px; }
 .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A long path or reference in a table cell: one line, cut with an ellipsis. */
+.cell-path { display: block; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nowrap { white-space: nowrap; }
 .right { text-align: right; }
-.spin { animation: spin 1s linear infinite; display: inline-block; }
-@keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) {
-  .spin { animation: none; }
-}
+.text-danger { color: var(--danger); }
+.text-warn { color: var(--warn); }
+.mt-1 { margin-top: var(--space-1); }
+.mt-3 { margin-top: var(--space-3); }
+.indent { padding-left: var(--space-5); }
+.list-plain { margin: 0; padding-left: var(--space-4); }
+.badge + .badge { margin-left: var(--space-1); }
+/* The actions column of a table: header and cell both right-aligned. */
+.table .actions { text-align: right; white-space: nowrap; }
+.table .actions > .row-end { flex-wrap: nowrap; }
+/* A size or number column. */
+.table .num { text-align: right; white-space: nowrap; }
+.table td.num { font-family: var(--mono); font-size: 12.5px; }
 
 /* ---------- modal ---------- */
 
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.6);
+  background: var(--backdrop);
   display: grid;
   place-items: center;
   padding: var(--space-4);
@@ -351,6 +374,8 @@ textarea:focus-visible,
   box-shadow: var(--shadow);
 }
 .modal-wide { width: min(880px, 100%); }
+/* The dialog takes focus only to move it inside; no ring around the whole box. */
+.modal:focus { outline: none; }
 .modal-head,
 .modal-foot {
   display: flex;
@@ -364,35 +389,30 @@ textarea:focus-visible,
 
 /* ---------- log view ---------- */
 
-.logbox {
+.logbox,
+.snippet {
   margin: 0;
   padding: var(--space-3);
-  height: min(60vh, 520px);
-  overflow: auto;
   background: var(--bg-inset);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   font-family: var(--mono);
   font-size: 12px;
   line-height: 1.55;
+}
+.logbox {
+  height: min(60vh, 520px);
+  overflow: auto;
   white-space: pre-wrap;
   word-break: break-word;
   color: var(--text-muted);
 }
+/* A short log: a job's output, an update's. */
+.logbox-sm { height: auto; max-height: 200px; }
 
-/* A config file to copy: the log box's look, sized to its content. */
-.snippet {
-  margin: 0;
-  padding: var(--space-3);
-  overflow-x: auto;
-  background: var(--bg-inset);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  font-family: var(--mono);
-  font-size: 12px;
-  line-height: 1.55;
-  white-space: pre;
-}
+/* A config file or rule to copy: the log box's look, sized to its content. */
+.snippet { overflow-x: auto; white-space: pre; }
+.snippet-wrap { white-space: pre-wrap; word-break: break-word; }
 
 /* ---------- tables ---------- */
 
@@ -404,7 +424,8 @@ textarea:focus-visible,
   border-bottom: 1px solid var(--border);
   vertical-align: middle;
 }
-.table th {
+.table th,
+.stat-label {
   font-size: 11.5px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -476,6 +497,7 @@ textarea:focus-visible,
   height: 8px;
   border-radius: 50%;
   background: var(--text-faint);
+  display: inline-block;
 }
 .liveness-active .liveness-dot {
   background: var(--ok);
@@ -520,6 +542,7 @@ textarea:focus-visible,
 .picker-item.selected { background: var(--accent-dim); }
 .picker-item:disabled { opacity: 0.45; cursor: not-allowed; }
 .picker-item .mono { font-size: 11px; color: var(--text-faint); }
+.picker-sm { max-height: 200px; }
 
 /* ---------- stat tiles ---------- */
 
@@ -528,13 +551,6 @@ textarea:focus-visible,
   flex-direction: column;
   gap: var(--space-1);
 }
-.stat-label {
-  font-size: 11.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text-faint);
-  font-weight: 600;
-}
 .stat-value {
   font-size: 24px;
   font-weight: 600;
@@ -542,3 +558,9 @@ textarea:focus-visible,
   font-variant-numeric: tabular-nums;
 }
 .stat-tile svg { margin-top: var(--space-2); }
+
+.sparkline { display: block; }
+/* A field's heading that labels a group rather than one control (role="group"). */
+.field .field-label { font-size: 12.5px; font-weight: 500; color: var(--text-muted); }
+/* The dashboard's throughput column keeps room for its sparkline. */
+.table .col-chart { width: 22%; }

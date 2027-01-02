@@ -42,7 +42,7 @@ expose it (below).
 ### Remote access
 
 Publishing port 8000 beyond loopback sends API keys and login credentials over plain HTTP. On a
-trusted LAN the web interface can do exactly that (**Im Netzwerk erreichbar** when starting it), and
+trusted LAN the web interface can do exactly that (**Reachable from the network** when starting it), and
 its Network page lets 8000 through for one source network only. For anything wider, keep
 `-p 127.0.0.1:8000:8000`, terminate HTTPS in a reverse proxy on the same host, and set
 `MEDIA_COOKIE_SECURE=1`. Configure only explicit HTTPS CORS origins if cross-origin API access is
@@ -95,10 +95,10 @@ free. The CLI also runs a guard that ends the process (status 3, partials kept) 
 drops below the reserve; only with that guard does it accept entries whose size the Hub does not
 report — the service's own download refuses them. A token can come from `HF_TOKEN` or, better, a
 read-only file named by `HF_TOKEN_PATH`. The web interface (`webui/`) manages the
-service this way. **Media API starten** on its Servers page asks for a container name, a host
+service this way. **Start Media API** on its Servers page asks for a container name, a host
 port, whether to publish beyond loopback and — optionally — a key of one's own, then runs the
 command above; key and session secret are 0600 files mounted read-only and never shown. The page
-**MediaAPI-Modelle** lists the curated models (Qwen-Image-2512, Qwen-Image-Edit-2511, Qwen-Image-2.1, MiniMax-H3, Whisper, Qwen3-ASR)
+**Media API models** lists the curated models (Qwen-Image-2512, Qwen-Image-Edit-2511, Qwen-Image-2.1, MiniMax-H3, Whisper, Qwen3-ASR)
 with their profiles, fetches what a profile lacks only when asked and deletes a profile after
 showing the `--dry-run` plan, in a separate one-shot
 container while the service keeps its read-only mount (new files appear at their paths only when

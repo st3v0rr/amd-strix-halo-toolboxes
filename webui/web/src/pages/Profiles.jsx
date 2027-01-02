@@ -5,6 +5,7 @@ import { del, get, post } from '../api/client.js'
 import { PageHead } from '../components/Layout.jsx'
 import { ConfirmDialog } from '../components/Modal.jsx'
 import { useToast } from '../components/Toast.jsx'
+import { QueryState } from '../components/ui.jsx'
 import { shortImage } from '../components/format.js'
 import { EMPTY_PROFILE, ProfileDialog } from './ProfileDialog.jsx'
 
@@ -14,115 +15,116 @@ export function Profiles() {
   const [editing, setEditing] = useState(null)
   const [pendingDelete, setPendingDelete] = useState(null)
 
-  const profiles = useQuery({ queryKey: ['profiles'], queryFn: () => get('/profiles') })
+  const profiles = useQuery({
+    queryKey: ['profiles'],
+    queryFn: () => get('/profiles'),
+  })
 
   const launch = useMutation({
     mutationFn: (id) => post(`/profiles/${id}/launch`, {}),
     onSuccess: (result) => {
-      toast.success(`Server '${result.name}' gestartet.`)
+      toast.success(`Server “${result.name}” started.`)
       queryClient.invalidateQueries({ queryKey: ['servers'] })
     },
     onError: (err) => toast.error(err),
   })
 
   const remove = useMutation({
-    mutationFn: (id) => del(`/profiles/${id}`),
-    onSuccess: () => {
-      toast.success('Profil gelöscht.')
+    mutationFn: (profile) => del(`/profiles/${profile.id}`),
+    onSuccess: (_data, profile) => {
+      toast.success(`Profile “${profile.name}” deleted.`)
       setPendingDelete(null)
       queryClient.invalidateQueries({ queryKey: ['profiles'] })
     },
     onError: (err) => toast.error(err),
   })
 
-  const list = profiles.data?.profiles ?? []
-
   return (
     <>
       <PageHead
-        title="Profile"
-        description="Gespeicherte Server-Konfigurationen. Mit Autostart werden sie nach einem Neustart der Box automatisch wieder hochgefahren."
+        title="Profiles"
+        description="Saved server configurations. Those with autostart are started again when the box boots."
       >
         <button className="btn btn-primary" type="button" onClick={() => setEditing(EMPTY_PROFILE)}>
-          Profil anlegen
+          Create profile
         </button>
       </PageHead>
 
-      {profiles.isError ? (
-        <div className="alert alert-danger">{profiles.error.message}</div>
-      ) : list.length === 0 ? (
-        <div className="empty">
-          Noch kein Profil gespeichert. Ein Profil merkt sich Modell, Image, Port und alle
-          Startparameter.
-        </div>
-      ) : (
-        <div className="card table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Modell</th>
-                <th>Image</th>
-                <th>Port</th>
-                <th>Autostart</th>
-                <th aria-label="Aktionen" />
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((profile) => (
-                <tr key={profile.id}>
-                  <td><strong>{profile.name}</strong></td>
-                  <td className="small mono" style={{ maxWidth: 260 }}>
-                    <span className="truncate" style={{ display: 'block' }} title={profile.modelPath}>
-                      {profile.modelPath}
-                    </span>
-                    {profile.mmprojPath ? (
-                      <span
-                        className="truncate faint"
-                        style={{ display: 'block' }}
-                        title={profile.mmprojPath}
-                      >
-                        + {profile.mmprojPath}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td className="small">{shortImage(profile.image)}</td>
-                  <td className="small mono">{profile.port}</td>
-                  <td>
-                    {profile.autostart ? (
-                      <span className="badge badge-ok">an</span>
-                    ) : (
-                      <span className="badge">aus</span>
-                    )}
-                  </td>
-                  <td>
-                    <div className="row wrap" style={{ justifyContent: 'flex-end' }}>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-primary"
-                        disabled={launch.isPending}
-                        onClick={() => launch.mutate(profile.id)}
-                      >
-                        Starten
-                      </button>
-                      <button type="button" className="btn btn-sm" onClick={() => setEditing(profile)}>
-                        Bearbeiten
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-danger"
-                        onClick={() => setPendingDelete(profile)}
-                      >
-                        Löschen
-                      </button>
-                    </div>
-                  </td>
+      <QueryState
+        query={profiles}
+        isEmpty={(data) => (data.profiles ?? []).length === 0}
+        empty="No profiles yet. Use “Create profile” to save a model, image, port and every start option."
+      >
+        {(data) => (
+          <div className="card table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Model</th>
+                  <th>Image</th>
+                  <th className="num">Host port</th>
+                  <th>Autostart</th>
+                  <th className="actions" aria-label="Actions" />
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+              </thead>
+              <tbody>
+                {data.profiles.map((profile) => (
+                  <tr key={profile.id}>
+                    <td>
+                      <div className="row">
+                        <strong>{profile.name}</strong>
+                        {profile.engine === 'loom' ? <span className="badge badge-info">Loom</span> : null}
+                      </div>
+                    </td>
+                    <td className="small mono">
+                      <span className="cell-path" title={profile.modelPath}>
+                        {profile.modelPath}
+                      </span>
+                      {profile.mmprojPath ? (
+                        <span className="cell-path faint" title={profile.mmprojPath}>
+                          + {profile.mmprojPath}
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className="small">{shortImage(profile.image)}</td>
+                    <td className="num">{profile.port}</td>
+                    <td>
+                      {profile.autostart ? (
+                        <span className="badge badge-ok">On</span>
+                      ) : (
+                        <span className="badge">Off</span>
+                      )}
+                    </td>
+                    <td className="actions">
+                      <div className="row-end">
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={launch.isPending}
+                          onClick={() => launch.mutate(profile.id)}
+                        >
+                          {launch.isPending && launch.variables === profile.id ? 'Starting…' : 'Start'}
+                        </button>
+                        <button type="button" className="btn btn-sm" onClick={() => setEditing(profile)}>
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-danger"
+                          onClick={() => setPendingDelete(profile)}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </QueryState>
 
       {editing ? (
         <ProfileDialog
@@ -137,12 +139,13 @@ export function Profiles() {
 
       {pendingDelete ? (
         <ConfirmDialog
-          title="Profil löschen"
+          title="Delete profile"
           danger
-          confirmLabel="Löschen"
+          confirmLabel="Delete"
+          busyLabel="Deleting…"
           busy={remove.isPending}
-          message={`Das Profil '${pendingDelete.name}' wird entfernt. Ein bereits laufender Container bleibt davon unberührt.`}
-          onConfirm={() => remove.mutate(pendingDelete.id)}
+          message={`Profile “${pendingDelete.name}” is deleted. A server already running from it keeps running.`}
+          onConfirm={() => remove.mutate(pendingDelete)}
           onClose={() => setPendingDelete(null)}
         />
       ) : null}

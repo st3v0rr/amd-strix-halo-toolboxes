@@ -19,43 +19,43 @@ export function deviceIdentity(rdev) {
 export function verifyGpuDevices(info, { required = true, stat = fs.statSync, read = fs.readFileSync } = {}) {
   const fail = (reason) => {
     throw conflict(
-      `GPU-Geräte des Containers sind veraltet oder nicht prüfbar (${reason}). ` +
-      'Container ausdrücklich mit der ursprünglichen Konfiguration neu anlegen; ein Neustart repariert gespeicherte Gerätezuordnungen nicht. ' +
-      'Vorher Modell, Speculative/MTP-Optionen, Ports, Autostart und API-Schlüssel sichern. Es wurde nichts entfernt oder geändert.',
+      `The container's GPU devices are outdated or cannot be checked (${reason}). ` +
+      'Create the container again explicitly with its original configuration; a restart does not repair stored device mappings. ' +
+      'Note the model, speculative/MTP options, ports, autostart and API key first. Nothing was removed or changed.',
     )
   }
-  if (!info) fail('Container-Inspect fehlt')
+  if (!info) fail('container inspect missing')
   const devices = info.HostConfig?.Devices
   const gpu = Array.isArray(devices)
     ? devices.filter((d) => d.PathInContainer === '/dev/kfd' || d.PathInContainer?.startsWith('/dev/dri/'))
     : []
   if (!required && gpu.length === 0) return
   if (!gpu.some((d) => d.PathInContainer === '/dev/kfd') ||
-      !gpu.some((d) => d.PathInContainer?.startsWith('/dev/dri/'))) fail('KFD/DRI-Zuordnung fehlt')
+      !gpu.some((d) => d.PathInContainer?.startsWith('/dev/dri/'))) fail('KFD/DRI mapping missing')
 
   // OCI is the saved numeric identity, not just Podman's reverse-resolved path.
   let saved
   try {
     saved = JSON.parse(read(info.OCIConfigPath, 'utf8')).linux?.devices
   } catch {
-    fail('gespeicherte OCI-Geräte nicht lesbar')
+    fail('stored OCI devices not readable')
   }
-  if (!Array.isArray(saved)) fail('gespeicherte OCI-Geräte fehlen')
+  if (!Array.isArray(saved)) fail('stored OCI devices missing')
   for (const mapping of gpu) {
     const destination = mapping.PathInContainer
-    if (mapping.PathOnHost !== destination) fail(`${destination}: falscher Hostpfad`)
+    if (mapping.PathOnHost !== destination) fail(`${destination}: wrong host path`)
     let host
     try {
       host = stat(destination, { bigint: true })
     } catch {
-      fail(`${destination}: Hostgerät fehlt`)
+      fail(`${destination}: host device missing`)
     }
-    if (!host.isCharacterDevice()) fail(`${destination}: kein Zeichengerät`)
+    if (!host.isCharacterDevice()) fail(`${destination}: not a character device`)
     const identity = deviceIdentity(host.rdev)
     const entries = saved.filter((d) => d.path === destination)
     if (entries.length !== 1 || entries[0].type !== 'c' ||
         entries[0].major !== identity.major || entries[0].minor !== identity.minor) {
-      fail(`${destination}: gespeicherte Gerätenummer stimmt nicht mit dem Host überein`)
+      fail(`${destination}: stored device number does not match the host`)
     }
   }
 }

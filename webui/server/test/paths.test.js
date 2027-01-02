@@ -29,20 +29,20 @@ test('rejects .. traversal in every position', () => {
 
 test('rejects absolute paths', () => {
   const { models } = makeRoot()
-  assert.throws(() => safeResolve(models, '/etc/passwd'), /relativ/)
+  assert.throws(() => safeResolve(models, '/etc/passwd'), /relative/)
 })
 
 test('rejects null bytes and backslashes', () => {
   const { models } = makeRoot()
-  assert.throws(() => safeResolve(models, 'a\0b.gguf'), /Nullbyte/)
+  assert.throws(() => safeResolve(models, 'a\0b.gguf'), /null byte/)
   assert.throws(() => safeResolve(models, 'a\\b.gguf'), /Backslash/)
 })
 
 test('rejects an empty or non-string path', () => {
   const { models } = makeRoot()
-  assert.throws(() => safeResolve(models, ''), /kein Pfad/)
-  assert.throws(() => safeResolve(models, undefined), /kein Pfad/)
-  assert.throws(() => safeResolve(models, 42), /kein Pfad/)
+  assert.throws(() => safeResolve(models, ''), /No path/)
+  assert.throws(() => safeResolve(models, undefined), /No path/)
+  assert.throws(() => safeResolve(models, 42), /No path/)
 })
 
 test('rejects a symlink that escapes the root', () => {
@@ -50,7 +50,7 @@ test('rejects a symlink that escapes the root', () => {
   // The syntactic checks cannot see this: the path has no "..", stays inside
   // the root textually, and only realpath reveals the escape.
   fs.symlinkSync(path.join(root, 'secret.txt'), path.join(models, 'escape.gguf'))
-  assert.throws(() => safeResolve(models, 'escape.gguf'), /Symlink/)
+  assert.throws(() => safeResolve(models, 'escape.gguf'), /symlink/)
 })
 
 test('rejects a file inside a symlinked directory that escapes the root', () => {
@@ -58,7 +58,7 @@ test('rejects a file inside a symlinked directory that escapes the root', () => 
   fs.mkdirSync(path.join(root, 'outside'))
   fs.writeFileSync(path.join(root, 'outside', 'x.gguf'), 'x')
   fs.symlinkSync(path.join(root, 'outside'), path.join(models, 'linked'))
-  assert.throws(() => safeResolve(models, 'linked/x.gguf'), /Symlink/)
+  assert.throws(() => safeResolve(models, 'linked/x.gguf'), /symlink/)
 })
 
 test('allows a symlink that stays inside the root', () => {
@@ -74,7 +74,7 @@ test('allows a path that does not exist yet (download targets)', () => {
 
 test('mustExist rejects a missing file', () => {
   const { models } = makeRoot()
-  assert.throws(() => safeResolve(models, 'nope.gguf', { mustExist: true }), /nicht gefunden/)
+  assert.throws(() => safeResolve(models, 'nope.gguf', { mustExist: true }), /not found/)
 })
 
 test('toRelative round-trips with forward slashes', () => {

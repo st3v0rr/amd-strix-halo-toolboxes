@@ -7,7 +7,7 @@ export function LoginPage() {
   // Deliberately empty, and deliberately not remembered anywhere: a prefilled
   // box hands a valid account name to whoever reaches the login screen. It used
   // to default to "admin", which both gave that name away and was wrong for
-  // anyone who had renamed their account.
+  // any account that had been renamed.
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState(null)
@@ -32,7 +32,7 @@ export function LoginPage() {
       <form className="card login-card" onSubmit={onSubmit}>
         <div className="login-title">
           <h1>Strix Halo WebUI</h1>
-          <span>llama.cpp-Toolboxes verwalten</span>
+          <span>Servers, models and images on this box</span>
         </div>
 
         {error ? (
@@ -42,7 +42,7 @@ export function LoginPage() {
         ) : null}
 
         <div className="field">
-          <label htmlFor="username">Benutzername</label>
+          <label htmlFor="username">Username</label>
           <input
             id="username"
             type="text"
@@ -55,7 +55,7 @@ export function LoginPage() {
         </div>
 
         <div className="field">
-          <label htmlFor="password">Passwort</label>
+          <label htmlFor="password">Password</label>
           <input
             id="password"
             type="password"
@@ -67,12 +67,12 @@ export function LoginPage() {
         </div>
 
         <button className="btn btn-primary" type="submit" disabled={busy || !password || !username}>
-          {busy ? 'Wird angemeldet …' : 'Anmelden'}
+          {busy ? 'Signing in…' : 'Sign in'}
         </button>
 
         <p className="small faint">
-          Das Passwort wurde einmalig von <code>webui/install.sh</code> ausgegeben. Vergessen?
-          Setze es auf der Box mit <code>webui/scripts/shx-passwd</code> neu.
+          <code>webui/install.sh</code> printed the password once. Forgotten? Reset it on the box with{' '}
+          <code>webui/scripts/shx-passwd</code>.
         </p>
       </form>
     </div>

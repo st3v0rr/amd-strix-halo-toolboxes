@@ -6,24 +6,26 @@ import { del, get, post, qs } from '../api/client.js'
 import { PageHead } from '../components/Layout.jsx'
 import { ConfirmDialog, Modal } from '../components/Modal.jsx'
 import { useToast } from '../components/Toast.jsx'
-import { formatBytes } from '../components/format.js'
+import { formatBytes, formatLinkSpeed, formatNumber, plural } from '../components/format.js'
+import { linkState } from '../components/status.js'
+import { FieldError, QueryState, Section, StateBadge } from '../components/ui.jsx'
 
 /** Services on these ports have no authentication at all. */
 const UNAUTHENTICATED = new Set(['rpc'])
 
 /**
- * Ports better let through for one source than for everyone: the one above,
- * and the media API, whose key and logins cross the network as plain HTTP.
+ * Ports better allowed for one source than for everyone: the one above, and
+ * the Media API, whose key and logins cross the network as plain HTTP.
  */
 const PREFER_SOURCE = new Set([...UNAUTHENTICATED, 'media'])
 
 const KIND_LABEL = {
   thunderbolt: 'USB4/TB',
-  ethernet: 'LAN',
+  ethernet: 'Ethernet',
   usb: 'USB',
-  wifi: 'WLAN',
-  virtual: 'virtuell',
-  other: 'sonstige',
+  wifi: 'Wi-Fi',
+  virtual: 'Virtual',
+  other: 'Other',
 }
 
 /**
@@ -35,6 +37,9 @@ const KIND_LABEL = {
  * page that is served over that same interface is how a box ends up needing a
  * keyboard and a monitor, so the address for a new USB4 link is a command to
  * copy rather than a button to press.
+ *
+ * Port actions use one verb pair throughout: Allow / Block. Allowing for one
+ * source creates a rule; taking that away is "Remove rule".
  */
 export function Network() {
   const toast = useToast()
@@ -48,24 +53,24 @@ export function Network() {
     refetchInterval: 10_000,
   })
 
-  const openPort = useMutation({
+  const allowPort = useMutation({
     mutationFn: ({ port, protocol }) => post('/network/firewall/ports', { port, protocol }),
     onSuccess: (result) => {
-      toast.success(
-        result.permanent
-          ? `Port ${result.spec} in Zone ${result.zone} geöffnet.`
-          : `Port ${result.spec} geöffnet — aber nur bis zum Neustart, die dauerhafte Regel schlug fehl.`,
-      )
+      if (result.permanent) {
+        toast.success(`Port ${result.spec} allowed in zone ${result.zone}.`)
+      } else {
+        toast.info(`Port ${result.spec} allowed until the next reboot only — the permanent rule failed.`)
+      }
       setPending(null)
       queryClient.invalidateQueries({ queryKey: ['network'] })
     },
     onError: (err) => toast.error(err),
   })
 
-  const closePort = useMutation({
+  const blockPort = useMutation({
     mutationFn: ({ port, protocol }) => del(`/network/firewall/ports${qs({ port, protocol })}`),
     onSuccess: (result) => {
-      toast.success(`Port ${result.spec} geschlossen.`)
+      toast.success(`Port ${result.spec} blocked.`)
       setPending(null)
       queryClient.invalidateQueries({ queryKey: ['network'] })
     },
@@ -73,12 +78,14 @@ export function Network() {
   })
 
   const addRule = useMutation({
-    mutationFn: ({ port, protocol, source }) =>
-      post('/network/firewall/rules', { port, protocol, source }),
-    onSuccess: (result, variables) => {
-      toast.success(`Port ${variables.port} für ${variables.source} freigegeben.`)
-      if (!result.permanent) {
-        toast.error('Die dauerhafte Regel schlug fehl — nach einem Neustart ist sie weg.')
+    mutationFn: ({ port, protocol, source }) => post('/network/firewall/rules', { port, protocol, source }),
+    onSuccess: (result, { port, source }) => {
+      if (result.permanent) {
+        toast.success(`Port ${port} allowed for ${source}.`)
+      } else {
+        toast.info(
+          `Port ${port} allowed for ${source} until the next reboot only — the permanent rule failed.`,
+        )
       }
       setSourceFor(null)
       queryClient.invalidateQueries({ queryKey: ['network'] })
@@ -87,124 +94,147 @@ export function Network() {
   })
 
   const removeRule = useMutation({
-    mutationFn: (raw) => del(`/network/firewall/rules${qs({ rule: raw })}`),
-    onSuccess: () => {
-      toast.success('Regel entfernt.')
+    mutationFn: ({ raw }) => del(`/network/firewall/rules${qs({ rule: raw })}`),
+    onSuccess: (_result, { source }) => {
+      toast.success(`Rule for ${source} removed.`)
       setPending(null)
       queryClient.invalidateQueries({ queryKey: ['network'] })
     },
     onError: (err) => toast.error(err),
   })
 
-  const data = network.data
-  const firewall = data?.firewall
-  const busy =
-    openPort.isPending || closePort.isPending || addRule.isPending || removeRule.isPending
+  const busy = allowPort.isPending || blockPort.isPending || addRule.isPending || removeRule.isPending
 
   return (
     <>
-      <PageHead
-        title="Netzwerk"
-        description="Schnittstellen dieser Box und die Ports, die durch die Firewall dürfen."
-      >
+      <PageHead title="Network" description="This box's interfaces and the ports the firewall lets through.">
         <button
           className="btn"
           type="button"
           onClick={() => queryClient.invalidateQueries({ queryKey: ['network'] })}
           disabled={network.isFetching}
         >
-          {network.isFetching ? 'Liest …' : 'Aktualisieren'}
+          {network.isFetching ? 'Refreshing…' : 'Refresh'}
         </button>
       </PageHead>
 
-      {network.isError ? <div className="alert alert-danger">{network.error.message}</div> : null}
-
-      <Interfaces list={data?.interfaces} />
-
-      <Firewall
-        firewall={firewall}
-        ports={data?.ports}
-        others={data?.others}
-        otherRules={data?.otherRules}
-        busy={busy}
-        onOpen={(port) => setPending({ ...port, action: 'open' })}
-        onClose={(port) => setPending({ ...port, action: 'close' })}
-        onRestrict={(port) => setSourceFor(port)}
-        onDropRule={(port, rule) => setPending({ ...port, action: 'drop-rule', rule })}
-      />
+      <QueryState query={network}>
+        {(data) => (
+          <>
+            <Interfaces list={data.interfaces} />
+            <Firewall
+              firewall={data.firewall}
+              ports={data.ports}
+              others={data.others}
+              otherRules={data.otherRules}
+              busy={busy}
+              onAllow={(port) => setPending({ ...port, action: 'allow' })}
+              onBlock={(port) => setPending({ ...port, action: 'block' })}
+              onAllowSource={(port) => setSourceFor(port)}
+              onRemoveRule={(port, rule) => setPending({ ...port, action: 'remove-rule', rule })}
+            />
+          </>
+        )}
+      </QueryState>
 
       {sourceFor ? (
         <SourceDialog
           port={sourceFor}
           busy={busy}
           onSubmit={(source) =>
-            addRule.mutate({ port: sourceFor.port, protocol: sourceFor.protocol, source })
+            addRule.mutate({
+              port: sourceFor.port,
+              protocol: sourceFor.protocol,
+              source,
+            })
           }
           onClose={() => setSourceFor(null)}
         />
       ) : null}
 
       {pending ? (
-        <ConfirmDialog
-          title={
-            pending.action === 'open'
-              ? 'Port öffnen'
-              : pending.action === 'drop-rule'
-                ? 'Freigabe entfernen'
-                : 'Port schließen'
-          }
-          danger={pending.action === 'open' && UNAUTHENTICATED.has(pending.kind)}
-          confirmLabel={pending.action === 'open' ? 'Öffnen' : 'Entfernen'}
+        <PortConfirm
+          pending={pending}
           busy={busy}
-          message={
-            <div className="stack-sm">
-              <p>
-                <strong>
-                  Port {pending.port}/{pending.protocol}
-                </strong>{' '}
-                — {pending.purpose}.
-              </p>
-              {pending.action === 'open' ? (
-                <>
-                  <p className="small muted">{pending.detail}</p>
-                  {PREFER_SOURCE.has(pending.kind) ? (
-                    <p className="small">
-                      Für diesen Port ist eine Freigabe <strong>nur für eine Quelle</strong> die
-                      bessere Wahl — dafür gibt es den Knopf „Nur für Quelle“.
-                    </p>
-                  ) : null}
-                  <p className="small faint">
-                    Die Regel gilt sofort und übersteht einen Neustart. Es wird kein
-                    <code> firewall-cmd --reload </code> ausgeführt, das würde die
-                    Weiterleitungsregeln laufender Container mitreißen.
-                  </p>
-                </>
-              ) : pending.action === 'drop-rule' ? (
-                <p className="small muted">
-                  Die Freigabe für <span className="mono">{pending.rule?.source}</span> fällt
-                  weg. Von dort erreicht dann niemand mehr diesen Port.
-                </p>
-              ) : (
-                <p className="small muted">
-                  Danach ist der Dienst nur noch lokal erreichbar. Laufende Verbindungen
-                  bleiben bestehen, neue kommen nicht mehr durch.
-                </p>
-              )}
-            </div>
-          }
           onConfirm={() => {
-            if (pending.action === 'open') {
-              openPort.mutate({ port: pending.port, protocol: pending.protocol })
-            } else if (pending.action === 'drop-rule') {
-              removeRule.mutate(pending.rule.raw)
+            if (pending.action === 'allow') {
+              allowPort.mutate({
+                port: pending.port,
+                protocol: pending.protocol,
+              })
+            } else if (pending.action === 'remove-rule') {
+              removeRule.mutate(pending.rule)
             } else {
-              closePort.mutate({ port: pending.port, protocol: pending.protocol })
+              blockPort.mutate({
+                port: pending.port,
+                protocol: pending.protocol,
+              })
             }
           }}
           onClose={() => setPending(null)}
         />
       ) : null}
     </>
+  )
+}
+
+const CONFIRM = {
+  allow: { title: 'Allow port', confirm: 'Allow', busy: 'Allowing…' },
+  block: { title: 'Block port', confirm: 'Block', busy: 'Blocking…' },
+  'remove-rule': {
+    title: 'Remove rule',
+    confirm: 'Remove',
+    busy: 'Removing…',
+  },
+}
+
+function PortConfirm({ pending, busy, onConfirm, onClose }) {
+  const words = CONFIRM[pending.action]
+  return (
+    <ConfirmDialog
+      title={words.title}
+      danger={pending.action !== 'allow' || UNAUTHENTICATED.has(pending.kind)}
+      confirmLabel={words.confirm}
+      busyLabel={words.busy}
+      busy={busy}
+      message={
+        <div className="stack-sm">
+          <p>
+            <strong>
+              Port {pending.port}/{pending.protocol}
+            </strong>{' '}
+            — {pending.purpose}.
+          </p>
+          {pending.action === 'allow' ? (
+            <>
+              <p className="small muted">{pending.detail}</p>
+              {PREFER_SOURCE.has(pending.kind) ? (
+                <p className="small">
+                  For this port, allowing <strong>only one source</strong> is the better choice — use “Allow
+                  for source” for that.
+                </p>
+              ) : null}
+              <p className="small faint">
+                The rule applies at once and survives a reboot. No <code>firewall-cmd --reload</code> is run;
+                it would drop the forwarding rules of running containers.
+              </p>
+            </>
+          ) : pending.action === 'remove-rule' ? (
+            <p className="small muted">
+              The rule for <span className="mono">{pending.rule?.source}</span> goes away. Nothing there can
+              reach this port any more.
+            </p>
+          ) : (
+            <p className="small muted">
+              The service is then reachable from this box only. Open connections stay up; new ones no longer
+              get through.
+            </p>
+          )}
+        </div>
+      }
+      onConfirm={onConfirm}
+      onClose={onClose}
+    />
   )
 }
 
@@ -218,16 +248,20 @@ export function Network() {
 function SourceDialog({ port, busy, onSubmit, onClose }) {
   const [source, setSource] = useState('')
   const parsed = parseSource(source)
-  const preview = formatRichRule({ port: port.port, protocol: port.protocol, source })
+  const preview = formatRichRule({
+    port: port.port,
+    protocol: port.protocol,
+    source,
+  })
 
   return (
     <Modal
-      title={`Port ${port.port} für eine Quelle freigeben`}
+      title={`Allow port ${port.port} for source`}
       onClose={onClose}
       footer={
         <>
           <button type="button" className="btn" onClick={onClose} disabled={busy}>
-            Abbrechen
+            Cancel
           </button>
           <button
             type="button"
@@ -235,19 +269,20 @@ function SourceDialog({ port, busy, onSubmit, onClose }) {
             disabled={!parsed || busy}
             onClick={() => onSubmit(parsed.cidr)}
           >
-            {busy ? 'Läuft …' : 'Freigeben'}
+            {busy ? 'Allowing…' : 'Allow'}
           </button>
         </>
       }
     >
       <div className="stack">
         <p className="small muted">
-          {port.purpose}. Nur die angegebene Adresse oder das angegebene Netz erreicht den
-          Port; für alle anderen bleibt er zu.
+          {port.purpose}. Only the given address or network can reach the port; it stays blocked for
+          everything else.
         </p>
-        <label className="field">
-          <span>Quelle (IPv4-Adresse oder Netz)</span>
+        <div className="field">
+          <label htmlFor="firewall-source">Source (IPv4 address or network)</label>
           <input
+            id="firewall-source"
             type="text"
             placeholder="10.7.7.0/24"
             value={source}
@@ -257,21 +292,20 @@ function SourceDialog({ port, busy, onSubmit, onClose }) {
               if (e.key === 'Enter' && parsed && !busy) onSubmit(parsed.cidr)
             }}
           />
-        </label>
-        {source && !parsed ? (
-          <div className="alert alert-warn small">
-            Das ist keine IPv4-Adresse und kein Netz in CIDR-Schreibweise. Beispiele:{' '}
-            <span className="mono">10.7.7.12</span> für einen einzelnen Rechner,{' '}
-            <span className="mono">10.7.7.0/24</span> für ein ganzes Subnetz. IPv6 wird hier
-            nicht unterstützt.
-          </div>
-        ) : null}
+          <FieldError>
+            {source && !parsed ? (
+              <>
+                Not an IPv4 address or a network in CIDR notation. Examples:{' '}
+                <span className="mono">10.7.7.12</span> for a single machine,{' '}
+                <span className="mono">10.7.7.0/24</span> for a whole subnet. IPv6 is not supported here.
+              </>
+            ) : null}
+          </FieldError>
+        </div>
         {preview ? (
           <div className="stack-sm">
-            <span className="small faint">Daraus wird diese Regel:</span>
-            <pre className="logbox" style={{ height: 'auto', whiteSpace: 'pre-wrap' }}>
-              {preview}
-            </pre>
+            <span className="small faint">This creates the rule:</span>
+            <pre className="snippet snippet-wrap">{preview}</pre>
           </div>
         ) : null}
       </div>
@@ -282,107 +316,109 @@ function SourceDialog({ port, busy, onSubmit, onClose }) {
 function Interfaces({ list }) {
   if (!list) {
     return (
-      <section className="card">
-        <div className="card-head">
-          <h2>Schnittstellen</h2>
-        </div>
+      <Section title="Interfaces">
         <p className="muted small">
-          Diese Maschine hat kein <code>/proc/net/dev</code> — auf einem Entwicklungsrechner
-          ist das normal.
+          This machine has no <code>/proc/net/dev</code> — normal on a development machine.
         </p>
-      </section>
+      </Section>
     )
   }
 
   return (
-    <section className="card">
-      <div className="card-head">
-        <h2>Schnittstellen</h2>
-        <span className="small faint">{list.length} gefunden</span>
-      </div>
-      <div className="table-wrap">
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Adressen</th>
-              <th>Verbindung</th>
-              <th>MAC · MTU</th>
-              <th className="right">Übertragen</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((iface) => (
-              <tr key={iface.name}>
-                <td>
-                  <strong className="mono">{iface.name}</strong>
-                  <div className="small faint">{KIND_LABEL[iface.kind] ?? iface.kind}</div>
-                </td>
-                <td className="small mono">
-                  {iface.addresses?.length ? (
-                    iface.addresses.map((a) => (
-                      <div key={a.address} className={a.auto ? 'faint' : ''}>
-                        {a.cidr ?? a.address}
-                        {a.auto ? <span className="small"> (automatisch)</span> : null}
-                      </div>
-                    ))
-                  ) : (
-                    <span className="faint">keine</span>
-                  )}
-                </td>
-                <td className="small">
-                  {iface.operstate === 'up' ? (
-                    <>
-                      <span className="badge badge-ok">up</span>
-                      {iface.speedMbit ? (
-                        <div className="faint">
-                          {iface.speedMbit >= 1000
-                            ? `${(iface.speedMbit / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Gbit/s`
-                            : `${iface.speedMbit} Mbit/s`}
-                          {iface.lanes ? ` · ${iface.lanes} Lanes` : ''}
-                        </div>
-                      ) : null}
-                    </>
-                  ) : (
-                    <span className="badge">{iface.operstate ?? 'unbekannt'}</span>
-                  )}
-                  {iface.errors > 0 || iface.dropped > 0 ? (
-                    <div className="small" style={{ color: 'var(--warn)' }}>
-                      {iface.errors} Fehler · {iface.dropped} verworfen
-                    </div>
-                  ) : null}
-                </td>
-                <td className="small mono faint">
-                  {iface.mac ?? '–'}
-                  <div>{iface.mtu ? `MTU ${iface.mtu}` : ''}</div>
-                </td>
-                <td className="right small mono faint nowrap">
-                  ↓ {formatBytes(iface.rxBytes)}
-                  <div>↑ {formatBytes(iface.txBytes)}</div>
-                </td>
+    <Section title="Interfaces" description={`${plural(list.length, 'interface')} found`}>
+      {list.length === 0 ? (
+        <div className="empty">No network interfaces found.</div>
+      ) : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Addresses</th>
+                <th>Link</th>
+                <th>MAC · MTU</th>
+                <th className="num">Transferred</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
+            </thead>
+            <tbody>
+              {list.map((iface) => (
+                <InterfaceRow key={iface.name} iface={iface} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Section>
   )
 }
 
-function Firewall({ firewall, ports, others, otherRules, busy, onOpen, onClose, onRestrict, onDropRule }) {
+function InterfaceRow({ iface }) {
+  const speed = iface.operstate === 'up' ? formatLinkSpeed(iface.speedMbit) : null
+  return (
+    <tr>
+      <td>
+        <strong className="mono">{iface.name}</strong>
+        <div className="small faint">{KIND_LABEL[iface.kind] ?? iface.kind}</div>
+      </td>
+      <td className="small mono">
+        {iface.addresses?.length ? (
+          iface.addresses.map((a) => (
+            <div key={a.address} className={a.auto ? 'faint' : ''}>
+              {a.cidr ?? a.address}
+              {a.auto ? <span className="small"> (automatic)</span> : null}
+            </div>
+          ))
+        ) : (
+          <span className="faint">None</span>
+        )}
+      </td>
+      <td className="small">
+        <StateBadge state={linkState(iface.operstate ?? 'unknown')} />
+        {speed ? (
+          <div className="faint">
+            {speed}
+            {iface.lanes ? ` · ${plural(iface.lanes, 'lane')}` : ''}
+          </div>
+        ) : null}
+        {iface.errors > 0 || iface.dropped > 0 ? (
+          <div className="small text-warn">
+            {plural(iface.errors, 'error')} · {formatNumber(iface.dropped)} dropped
+          </div>
+        ) : null}
+      </td>
+      <td className="small mono faint">
+        {iface.mac ?? '–'}
+        <div>{iface.mtu ? `MTU ${iface.mtu}` : ''}</div>
+      </td>
+      <td className="num faint">
+        ↓ {formatBytes(iface.rxBytes)}
+        <div>↑ {formatBytes(iface.txBytes)}</div>
+      </td>
+    </tr>
+  )
+}
+
+function Firewall({
+  firewall,
+  ports,
+  others,
+  otherRules,
+  busy,
+  onAllow,
+  onBlock,
+  onAllowSource,
+  onRemoveRule,
+}) {
   if (!firewall) return null
+  const manageable = firewall.permitted && firewall.running
 
   return (
-    <section className="card">
-      <div className="card-head">
-        <h2>Firewall</h2>
-        <span className="small faint">
-          {firewall.available && firewall.running
-            ? `firewalld · Zone ${firewall.zone ?? '–'}`
-            : 'firewalld'}
-        </span>
-      </div>
-
+    <Section
+      title="Firewall"
+      description={
+        firewall.available && firewall.running ? `firewalld · zone ${firewall.zone ?? '–'}` : 'firewalld'
+      }
+    >
       {firewall.reason ? (
         <div className={`alert small ${firewall.permitted ? 'alert-info' : 'alert-warn'}`}>
           {firewall.reason}
@@ -395,9 +431,9 @@ function Firewall({ firewall, ports, others, otherRules, busy, onOpen, onClose, 
             <thead>
               <tr>
                 <th>Port</th>
-                <th>Wofür</th>
+                <th>Purpose</th>
                 <th>Status</th>
-                <th aria-label="Aktionen" />
+                <th className="actions" aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
@@ -409,38 +445,37 @@ function Firewall({ firewall, ports, others, otherRules, busy, onOpen, onClose, 
                   </td>
                   <td className="small">
                     {port.purpose}
-                    {port.running === false ? (
-                      <div className="small faint">Container läuft nicht</div>
-                    ) : null}
+                    {port.running === false ? <div className="small faint">Server not running.</div> : null}
                     {port.loopbackOnly ? (
                       <div className="small faint">
-                        Nur an 127.0.0.1 gebunden — eine Freigabe wirkt erst, wenn der Container mit
-                        „Im Netzwerk erreichbar“ neu angelegt ist.
+                        Bound to 127.0.0.1 only — allowing it takes effect once the server is recreated with
+                        network access.
                       </div>
                     ) : null}
                   </td>
                   <td>
                     {/* Without a running firewall nothing is blocked, and
-                        "gesperrt" would be a lie in the reassuring direction. */}
-                    {!firewall.running || !firewall.permitted ? (
+                        "Blocked" would be a lie in the reassuring direction. */}
+                    {!manageable ? (
                       <span className="faint small">–</span>
                     ) : port.open ? (
-                      <span className="badge badge-ok">offen</span>
+                      <span className="badge badge-ok">Allowed</span>
                     ) : port.sources?.length ? (
-                      <span className="badge badge-info">nur für Quelle</span>
+                      <span className="badge badge-info">Source only</span>
                     ) : (
-                      <span className="badge">gesperrt</span>
+                      <span className="badge">Blocked</span>
                     )}
                     {port.sources?.map((source) => (
-                      <div key={source.raw} className="row small" style={{ marginTop: 4 }}>
+                      <div key={source.raw} className="row small mt-1">
                         <span className="mono faint">{source.source}</span>
-                        {firewall.permitted && firewall.running ? (
+                        {manageable ? (
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm"
                             disabled={busy}
-                            title={`Freigabe für ${source.source} entfernen`}
-                            onClick={() => onDropRule(port, source)}
+                            aria-label={`Remove rule for ${source.source}`}
+                            title={`Remove rule for ${source.source}`}
+                            onClick={() => onRemoveRule(port, source)}
                           >
                             ✕
                           </button>
@@ -448,37 +483,38 @@ function Firewall({ firewall, ports, others, otherRules, busy, onOpen, onClose, 
                       </div>
                     ))}
                   </td>
-                  <td>
-                    <div className="row" style={{ justifyContent: 'flex-end' }}>
-                      {firewall.permitted && firewall.running ? (
+                  <td className="actions">
+                    <div className="row-end">
+                      {manageable ? (
                         <>
+                          {!port.open ? (
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-primary"
+                              disabled={busy}
+                              onClick={() => onAllow(port)}
+                            >
+                              Allow
+                            </button>
+                          ) : null}
                           <button
                             type="button"
                             className="btn btn-sm"
                             disabled={busy}
-                            onClick={() => onRestrict(port)}
+                            onClick={() => onAllowSource(port)}
                           >
-                            Nur für Quelle
+                            Allow for source
                           </button>
                           {port.open ? (
                             <button
                               type="button"
                               className="btn btn-sm btn-danger"
                               disabled={busy}
-                              onClick={() => onClose(port)}
+                              onClick={() => onBlock(port)}
                             >
-                              Sperren
+                              Block
                             </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-primary"
-                              disabled={busy}
-                              onClick={() => onOpen(port)}
-                            >
-                              Für alle freigeben
-                            </button>
-                          )}
+                          ) : null}
                         </>
                       ) : firewall.available && firewall.running ? (
                         <code className="small">
@@ -492,19 +528,17 @@ function Firewall({ firewall, ports, others, otherRules, busy, onOpen, onClose, 
             </tbody>
           </table>
         </div>
-      ) : null}
+      ) : (
+        <div className="empty">No ports to manage.</div>
+      )}
 
       {others?.length || otherRules?.length ? (
-        <div className="small faint" style={{ marginTop: 'var(--space-3)' }}>
-          Außerdem in dieser Zone, aber von der Anwendung nicht verwaltet — solche Regeln
-          stammen von woanders, SSH etwa, und werden hier bewusst nicht angefasst:
-          {others?.length ? (
-            <div className="mono" style={{ marginTop: 4 }}>
-              {others.join(', ')}
-            </div>
-          ) : null}
+        <div className="small faint">
+          Also in this zone, but not managed by this app — such rules come from elsewhere, SSH for example,
+          and are deliberately left alone:
+          {others?.length ? <div className="mono mt-1">{others.join(', ')}</div> : null}
           {otherRules?.map((rule) => (
-            <div key={rule} className="mono truncate" title={rule} style={{ marginTop: 4 }}>
+            <div key={rule} className="mono truncate mt-1" title={rule}>
               {rule}
             </div>
           ))}
@@ -512,13 +546,12 @@ function Firewall({ firewall, ports, others, otherRules, busy, onOpen, onClose, 
       ) : null}
 
       {!firewall.permitted && firewall.available ? (
-        <p className="small faint" style={{ marginTop: 'var(--space-3)' }}>
-          Als root installiert ließen sich diese Ports hier per Klick öffnen. Von Hand
-          reicht je Port ein <code>--add-port</code> einmal für sofort und einmal mit{' '}
-          <code>--permanent</code> für den nächsten Start — ein <code>--reload</code> ist
-          nicht nötig und würde die Weiterleitungen laufender Container stören.
+        <p className="small faint">
+          Installed as root, the app could allow these ports here with a click. By hand, each port needs one{' '}
+          <code>--add-port</code> for now and one with <code>--permanent</code> for the next boot — a{' '}
+          <code>--reload</code> is not needed and would disturb the forwarding of running containers.
         </p>
       ) : null}
-    </section>
+    </Section>
   )
 }

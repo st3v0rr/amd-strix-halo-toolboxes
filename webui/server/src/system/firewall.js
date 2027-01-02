@@ -79,7 +79,7 @@ export async function firewallStatus() {
       permanentPorts: [],
       richRules: [],
       foreignRichRules: [],
-      reason: 'firewall-cmd wurde nicht gefunden — auf dieser Maschine läuft kein firewalld.',
+      reason: 'firewall-cmd was not found — firewalld is not running on this machine.',
     }
   }
 
@@ -94,7 +94,7 @@ export async function firewallStatus() {
       permanentPorts: [],
       richRules: [],
       foreignRichRules: [],
-      reason: 'firewalld ist installiert, läuft aber nicht. Dann filtert es auch nichts.',
+      reason: 'firewalld is installed but not running, so it filters nothing.',
     }
   }
   if (!state.ok && isAuthFailure(output)) {
@@ -113,7 +113,7 @@ export async function firewallStatus() {
       permanentPorts: [],
       richRules: [],
       foreignRichRules: [],
-      reason: zoneResult.stderr || 'Die Standardzone ließ sich nicht ermitteln.',
+      reason: zoneResult.stderr || 'The default zone could not be determined.',
     }
   }
 
@@ -144,7 +144,7 @@ export async function firewallStatus() {
     // Everything else in the zone: shown so the page does not pretend the
     // firewall consists of what it happens to understand.
     foreignRichRules: richRules.filter((entry) => !entry.parsed).map((entry) => entry.raw),
-    reason: runtime.ok ? null : runtime.stderr || 'Die offenen Ports ließen sich nicht lesen.',
+    reason: runtime.ok ? null : runtime.stderr || 'The open ports could not be read.',
   }
 }
 
@@ -159,17 +159,17 @@ function deniedStatus() {
     richRules: [],
     foreignRichRules: [],
     reason:
-      'firewalld verweigert den Zugriff. Das Webinterface läuft nicht als root — ' +
-      'die Ports lassen sich hier anzeigen, aber nur von Hand öffnen.',
+      'firewalld denies access. The web interface does not run as root — ' +
+      'the ports can be shown here, but only opened by hand.',
   }
 }
 
 function validate(port, protocol) {
   const number = Number(port)
   if (!Number.isInteger(number) || number < PORT_MIN || number > PORT_MAX) {
-    throw badRequest(`Port ${port} liegt außerhalb von ${PORT_MIN}–${PORT_MAX}.`)
+    throw badRequest(`Port ${port} is outside ${PORT_MIN}–${PORT_MAX}.`)
   }
-  if (!['tcp', 'udp'].includes(protocol)) throw badRequest(`Unbekanntes Protokoll '${protocol}'.`)
+  if (!['tcp', 'udp'].includes(protocol)) throw badRequest(`Unknown protocol “${protocol}”.`)
   return `${number}/${protocol}`
 }
 
@@ -192,7 +192,7 @@ async function changePort(action, port, protocol, zone) {
   const runtime = await firewallCmd([`--zone=${target}`, flag])
   if (!runtime.ok) {
     throw failedDependency(
-      `firewalld lehnte ${flag} ab: ${runtime.stderr || runtime.stdout || `exit ${runtime.code}`}`,
+      `firewalld rejected ${flag}: ${runtime.stderr || runtime.stdout || `exit ${runtime.code}`}`,
     )
   }
 
@@ -200,11 +200,11 @@ async function changePort(action, port, protocol, zone) {
   if (!permanent.ok) {
     // The running firewall already changed, so this is a warning rather than a
     // failure — but the user has to know it will not survive a reboot.
-    log.warn(`Dauerhafte Firewall-Regel ${flag} schlug fehl: ${permanent.stderr}`)
+    log.warn(`Permanent firewall rule ${flag} failed: ${permanent.stderr}`)
     return { spec, zone: target, permanent: false }
   }
 
-  log.info(`Firewall: ${flag} in Zone ${target}`)
+  log.info(`Firewall: ${flag} in zone ${target}`)
   return { spec, zone: target, permanent: true }
 }
 
@@ -220,8 +220,8 @@ export async function addRichRule({ port, protocol = 'tcp', source, zone = null 
   const rule = formatRichRule({ port, protocol, source })
   if (!rule) {
     throw badRequest(
-      `'${source}' ist keine IPv4-Adresse und kein Netz in CIDR-Schreibweise ` +
-        `(z. B. 10.7.7.0/24), oder Port ${port}/${protocol} ist nicht zulässig.`,
+      `“${source}” is neither an IPv4 address nor a network in CIDR notation ` +
+        `(e.g. 10.7.7.0/24), or port ${port}/${protocol} is not allowed.`,
     )
   }
   return applyRichRule('add', rule, zone)
@@ -238,8 +238,8 @@ export async function removeRichRule({ raw, zone = null }) {
   const parsed = parseRichRule(raw)
   if (!parsed) {
     throw badRequest(
-      'Diese Regel hat eine Form, die diese Anwendung nicht vollständig versteht. ' +
-        'Sie wird deshalb nur angezeigt — entfernen mit: ' +
+      'This rule has a form this application does not fully understand. ' +
+        'It is therefore only shown — remove it with: ' +
         `firewall-cmd --permanent --remove-rich-rule='${String(raw ?? '').trim()}'`,
     )
   }
@@ -261,17 +261,17 @@ async function applyRichRule(action, rule, zone) {
   const runtime = await firewallCmd([`--zone=${target}`, flag])
   if (!runtime.ok) {
     throw failedDependency(
-      `firewalld lehnte die Regel ab: ${runtime.stderr || runtime.stdout || `exit ${runtime.code}`}`,
+      `firewalld rejected the rule: ${runtime.stderr || runtime.stdout || `exit ${runtime.code}`}`,
     )
   }
 
   const permanent = await firewallCmd(['--permanent', `--zone=${target}`, flag])
   if (!permanent.ok) {
-    log.warn(`Dauerhafte Rich Rule schlug fehl: ${permanent.stderr}`)
+    log.warn(`Permanent rich rule failed: ${permanent.stderr}`)
     return { rule, zone: target, permanent: false }
   }
 
-  log.info(`Firewall: ${action} rich rule in Zone ${target} — ${rule}`)
+  log.info(`Firewall: ${action} rich rule in zone ${target} — ${rule}`)
   return { rule, zone: target, permanent: true }
 }
 

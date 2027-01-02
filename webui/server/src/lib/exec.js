@@ -157,7 +157,7 @@ export class ProcessError extends AppError {
     super(
       500,
       'process_failed',
-      `${binKey} ${argv[0] ?? ''} schlug fehl (exit ${code})${detail ? `: ${redact(detail)}` : ''}`,
+      `${binKey} ${argv[0] ?? ''} failed (exit ${code})${detail ? `: ${redact(detail)}` : ''}`,
     )
     this.name = 'ProcessError'
     this.binKey = binKey
@@ -200,7 +200,7 @@ export function run(binKey, argv, opts = {}) {
             new AppError(
               424,
               'binary_missing',
-              `'${bin}' wurde nicht gefunden. Ist es installiert und im PATH?`,
+              `“${bin}” was not found. Check that it is installed and in the PATH.`,
             ),
           )
           return
@@ -210,7 +210,7 @@ export function run(binKey, argv, opts = {}) {
             new AppError(
               504,
               'process_timeout',
-              `${binKey} ${argv[0] ?? ''} hat nach ${timeoutMs} ms nicht geantwortet.`,
+              `${binKey} ${argv[0] ?? ''} did not respond within ${timeoutMs} ms.`,
             ),
           )
           return

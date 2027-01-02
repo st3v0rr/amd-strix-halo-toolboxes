@@ -80,11 +80,11 @@ export function parseInventory(stdout) {
   try {
     doc = JSON.parse(start >= 0 ? text.slice(start) : text)
   } catch {
-    throw new AppError(502, 'bad_inventory', 'media-api-models check lieferte kein JSON.')
+    throw new AppError(502, 'bad_inventory', 'media-api-models check returned no JSON.')
   }
   const result = inventorySchema.safeParse(doc)
   if (!result.success) {
-    throw new AppError(502, 'bad_inventory', 'media-api-models check lieferte eine unbekannte Form.')
+    throw new AppError(502, 'bad_inventory', 'media-api-models check returned an unknown shape.')
   }
   return result.data
 }
@@ -98,14 +98,14 @@ export function explainCheckFailure(code, stdout, stderr) {
   const text = `${stderr}\n${stdout}`
   if (/unrecognized arguments: --json/.test(text) || /MEDIA_API_KEY is not set/.test(text)) {
     return failedDependency(
-      'Dieses Media-API-Image ist älter als die Modellübersicht des Webinterfaces. Lade oder baue das Image neu.',
+      'This Media API image is older than the web interface\'s model overview. Pull or build the image again.',
     )
   }
   const detail = text.trim().split('\n').filter(Boolean).slice(-3).join(' · ')
   return new AppError(
     502,
     'check_failed',
-    `media-api-models check endete mit Status ${code}${detail ? `: ${redact(detail)}` : ''}`,
+    `media-api-models check ended with status ${code}${detail ? `: ${redact(detail)}` : ''}`,
   )
 }
 
@@ -123,7 +123,7 @@ export async function mediaInventory(ctx, { force = false } = {}) {
   const config = ctx.media.data
   assertMediaImageAllowed(ctx, config.image)
   // Canonical and checked like any other mount source, even read-only.
-  const modelsDir = checkMediaDir('Das Modellverzeichnis', mediaModelsDir(ctx, config))
+  const modelsDir = checkMediaDir('The models directory', mediaModelsDir(ctx, config))
   const server = (await listServers()).find((s) => s.role === ROLE.media && s.name === config.name)
   // The inventory always describes the saved settings: they are what a fetch
   // writes to and what the next apply starts. The running container answers
@@ -140,7 +140,7 @@ export async function mediaInventory(ctx, { force = false } = {}) {
   } else {
     if (!(await imageId(config.image))) {
       throw failedDependency(
-        `Das Image ${config.image} liegt nicht lokal vor — ohne es lässt sich nicht prüfen, welche Modelle es kennt. Lade es unter „Images“.`,
+        `The image ${config.image} is not present locally — without it there is no way to check which models it knows. Pull it under “Images”.`,
         { image: config.image, installed: false },
       )
     }
@@ -157,7 +157,7 @@ export async function mediaInventory(ctx, { force = false } = {}) {
   } else {
     // The throwaway gets only the approved image and only the checked tree.
 
-    const pin = { ...pinMediaDir('Das Modellverzeichnis', modelsDir, 0o755), destination: MEDIA_CONTAINER_MODELS_DIR }
+    const pin = { ...pinMediaDir('The models directory', modelsDir, 0o755), destination: MEDIA_CONTAINER_MODELS_DIR }
     const verify = (mounts) => verifyMediaMounts(mounts, [pin])
     const id = await createVerified(argv, verify)
     result = await startVerifiedContainer(id, verify, { attach: true })

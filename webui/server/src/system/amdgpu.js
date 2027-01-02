@@ -38,7 +38,7 @@ export function findCard() {
       continue
     }
     discovered = { card: entry, device, hwmon: findHwmon(device) }
-    log.info(`amdgpu gefunden: ${entry}${discovered.hwmon ? '' : ' (ohne hwmon)'}`)
+    log.info(`amdgpu found: ${entry}${discovered.hwmon ? '' : ' (without hwmon)'}`)
     return discovered
   }
 

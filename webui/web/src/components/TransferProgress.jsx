@@ -58,7 +58,7 @@ export function TransferProgress({ job, progress, compact = false }) {
         <div className="progress">
           <div style={{ width: '0%' }} />
         </div>
-        <span className="small faint">Wartet, bis ein laufender Download fertig ist …</span>
+        <span className="small faint">Waiting for a running download to finish…</span>
       </div>
     )
   }
@@ -70,22 +70,23 @@ export function TransferProgress({ job, progress, compact = false }) {
   const approx = p?.estimated ? '≈ ' : ''
   const bytes =
     p?.done != null && p?.total != null
-      ? `${approx}${formatBytes(p.done)} / ${formatBytes(p.total)}${pct != null ? ` (${pct} %)` : ''}${p?.estimated ? ' empfangen' : ''}`
+      ? `${approx}${formatBytes(p.done)} / ${formatBytes(p.total)}${pct != null ? ` (${pct}%)` : ''}${p?.estimated ? ' received' : ''}`
       : p?.done != null && p.done > 0
-        ? `${formatBytes(p.done)}${pct != null ? ` (${pct} %)` : ''}`
+        ? `${formatBytes(p.done)}${pct != null ? ` (${pct}%)` : ''}`
         : pct != null
-          ? `${pct} %`
+          ? `${pct}%`
           : null
-  const files = p?.files?.total > 1 ? `${Math.min(p.files.done, p.files.total)}/${p.files.total} Dateien` : null
-  const step = p?.step?.count > 1 ? `Schritt ${p.step.index}/${p.step.count}: ${p.step.label}` : (p?.step?.label ?? null)
+  const files = p?.files?.total > 1 ? `${Math.min(p.files.done, p.files.total)}/${p.files.total} files` : null
+  const step =
+    p?.step?.count > 1 ? `Step ${p.step.index}/${p.step.count}: ${p.step.label}` : (p?.step?.label ?? null)
 
   // Speed: bytes landing on disk when they do; otherwise the network, with
   // the reason the bar holds still.
   let speed = null
   if (running) {
-    if (p?.rate) speed = `${approx}${formatBytes(p.rate)}/s${p.eta ? ` · noch ${formatDuration(p.eta)}` : ''}`
+    if (p?.rate) speed = `${approx}${formatBytes(p.rate)}/s${p.eta ? ` · ${formatDuration(p.eta)} left` : ''}`
     else if (p?.net && live.state === 'active') {
-      speed = `empfängt ${formatBytes(p.net)}/s${p.netScope === 'box' ? ' (ganze Box)' : ''}`
+      speed = `receiving ${formatBytes(p.net)}/s${p.netScope === 'box' ? ' (whole box)' : ''}`
     }
   }
 
@@ -103,13 +104,15 @@ export function TransferProgress({ job, progress, compact = false }) {
           <div style={{ width: `${pct ?? 100}%` }} />
         </div>
       ) : null}
-      <div className="row-between small faint" style={{ gap: 8, flexWrap: 'wrap' }}>
+      <div className="row-between wrap small faint">
         <span>
-          {[bytes, files].filter(Boolean).join(' · ') || job?.message || (running ? 'Startet …' : '')}
+          {[bytes, files].filter(Boolean).join(' · ') || job?.message || (running ? 'Starting…' : '')}
         </span>
         {speed ? <span className="nowrap">{speed}</span> : null}
       </div>
-      {running ? <Liveness live={live} phase={p?.phase ?? job?.message} stepLabel={compact ? step : null} /> : null}
+      {running ? (
+        <Liveness live={live} phase={p?.phase ?? job?.message} stepLabel={compact ? step : null} />
+      ) : null}
     </div>
   )
 }
@@ -117,12 +120,12 @@ export function TransferProgress({ job, progress, compact = false }) {
 function Liveness({ live, phase, stepLabel }) {
   const text =
     live.state === 'active'
-      ? 'aktiv'
+      ? 'Active'
       : live.state === 'quiet'
-        ? `ruhig seit ${formatDuration(live.seconds)}`
+        ? `Quiet for ${formatDuration(live.seconds)}`
         : live.state === 'stalled'
-          ? `seit ${formatDuration(live.seconds)} keine Daten — hängt der Download?`
-          : 'läuft'
+          ? `No data for ${formatDuration(live.seconds)} — is the download stuck?`
+          : 'Running'
   const detail = [stepLabel, phase].filter(Boolean).join(' · ')
   return (
     <div className={`small liveness liveness-${live.state}`} title={detail || undefined}>

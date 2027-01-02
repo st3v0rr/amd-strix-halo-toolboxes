@@ -45,11 +45,11 @@ export async function withMediaTreeForRemoval(ctx, fn) {
   const running = mediaFetchBusy(ctx)
   if (running) {
     throw conflict(
-      `Es läuft ein Download für die Media API${running.title ? ` (${running.title})` : ''} — löschen geht erst danach.`,
+      `A Media API download is running${running.title ? ` (${running.title})` : ''} — deleting is possible only afterwards.`,
       running.id ? { jobId: running.id } : undefined,
     )
   }
-  if (removing.has(ctx.jobs)) throw conflict('Es wird bereits ein Media-API-Modell gelöscht.')
+  if (removing.has(ctx.jobs)) throw conflict('A Media API model is already being deleted.')
   removing.add(ctx.jobs)
   try {
     return await fn()
@@ -82,12 +82,12 @@ export async function startMediaFetch(ctx, request) {
   const running = activeFetch(ctx)
   if (running || reserved.has(ctx.jobs)) {
     throw conflict(
-      `Es läuft bereits ein Download für die Media API${running ? ` (${running.title})` : ''}.`,
+      `A Media API download is already running${running ? ` (${running.title})` : ''}.`,
       running ? { jobId: running.id } : undefined,
     )
   }
   if (removing.has(ctx.jobs)) {
-    throw conflict('Gerade wird ein Media-API-Modell gelöscht; der Download kann gleich danach starten.')
+    throw conflict('A Media API model is being deleted right now; the download can start right after that.')
   }
   reserved.add(ctx.jobs)
   try {
@@ -104,34 +104,34 @@ async function prepareFetch(ctx, { model, profile, task }) {
   const entry = inventory.models.find((m) => m.id === model)
   if (!entry) {
     throw notFound(
-      `Kein Modell '${model}' zum Laden. Vorhanden: ${inventory.models.map((m) => m.id).join(', ') || 'keins'}.`,
+      `No model “${model}” to download. Available: ${inventory.models.map((m) => m.id).join(', ') || 'none'}.`,
     )
   }
   const chosen = entry.profiles.find((p) => p.id === (profile || entry.default_profile))
   if (!chosen) {
     throw notFound(
-      `${entry.label} hat kein Profil '${profile}'. Vorhanden: ${entry.profiles.map((p) => p.id).join(', ')}.`,
+      `${entry.label} has no profile “${profile}”. Available: ${entry.profiles.map((p) => p.id).join(', ')}.`,
     )
   }
   if (chosen.status === 'unsupported') {
-    throw badRequest(`${entry.label} · ${chosen.label} ist nicht nutzbar: ${chosen.reason ?? 'nicht unterstützt'}`)
+    throw badRequest(`${entry.label} · ${chosen.label} cannot be used: ${chosen.reason ?? 'not supported'}`)
   }
   if (task && !chosen.tasks.includes(task)) {
-    throw badRequest(`${entry.label} · ${chosen.label} kann '${task}' nicht. Möglich: ${chosen.tasks.join(', ')}.`)
+    throw badRequest(`${entry.label} · ${chosen.label} cannot do “${task}”. Possible: ${chosen.tasks.join(', ')}.`)
   }
   const complete = task ? chosen.tasks_available?.[task] : chosen.available
   if (complete) {
-    throw conflict(`${entry.label} · ${chosen.label} ist bereits vollständig.`)
+    throw conflict(`${entry.label} · ${chosen.label} is already complete.`)
   }
   if (chosen.downloadable === false) {
     throw failedDependency(
-      `Für ${entry.label} · ${chosen.label} fehlt eine Datei ohne Download-Quelle; sie muss von Hand ins Modellverzeichnis.`,
+      `${entry.label} · ${chosen.label} lacks a file that has no download source; it has to be put into the models directory by hand.`,
     )
   }
   if (!(await imageId(inventory.image))) {
-    throw failedDependency(`Das Image ${inventory.image} liegt nicht lokal vor. Lade es zuerst unter „Images“.`)
+    throw failedDependency(`The image ${inventory.image} is not present locally. Pull it first under “Images”.`)
   }
-  ensureMediaDir('Das Modellverzeichnis', inventory.modelsDir, 0o755)
+  ensureMediaDir('The models directory', inventory.modelsDir, 0o755)
 
   const params = {
     image: inventory.image,
@@ -188,7 +188,7 @@ function runMediaFetch(ctx, { job, setProgress, appendLog, setMessage, onCancel,
   // and no handler for it. The forced removal names this job's container
   // only — it can never hit a later fetch.
   onCancel(() => {
-    log.info(`Media-API-Download ${params.model}/${params.profile} wird abgebrochen.`)
+    log.info(`Media API download ${params.model}/${params.profile} is being cancelled.`)
     child?.kill('SIGTERM')
     killTimer = setTimeout(() => {
       run('podman', ['rm', '-f', name], { timeoutMs: 30_000, allowFailure: true }).catch(() => {})
@@ -221,7 +221,7 @@ function runMediaFetch(ctx, { job, setProgress, appendLog, setMessage, onCancel,
         const out = meter.snapshot()
         if (!settled) setProgress(snap.total !== null ? out : { ...out, pct: snap.pct })
       } catch (err) {
-        log.debug(`Media-Download-Fortschritt nicht messbar: ${err.message}`)
+        log.debug(`Media download progress cannot be measured: ${err.message}`)
       } finally {
         sampling = false
       }
@@ -266,7 +266,7 @@ function runMediaFetch(ctx, { job, setProgress, appendLog, setMessage, onCancel,
       }
       assertMediaImageAllowed(ctx, params.image)
       const pin = {
-        ...pinMediaDir('Das Modellverzeichnis', params.modelsDir, 0o755),
+        ...pinMediaDir('The models directory', params.modelsDir, 0o755),
         destination: MEDIA_CONTAINER_MODELS_DIR,
       }
       const modelsDir = pin.path
@@ -283,7 +283,7 @@ function runMediaFetch(ctx, { job, setProgress, appendLog, setMessage, onCancel,
       appendLog(
         `media-api-models fetch ${params.model} --profile ${params.profile}${params.task ? ` --task ${params.task}` : ''} → ${modelsDir}`,
       )
-      setMessage('Download startet …')
+      setMessage('Download starting…')
 
       const verify = (mounts) => verifyMediaMounts(mounts, [pin])
       id = await createVerified(argv, verify)
@@ -301,14 +301,14 @@ function runMediaFetch(ctx, { job, setProgress, appendLog, setMessage, onCancel,
           }
           if (event.event === 'plan') {
             const count = progress.files.length
-            appendLog(`${count} Eintrag/Einträge zu laden${progress.totalBytes !== null ? `, ${progress.totalBytes} Bytes` : ''}.`)
+            appendLog(`${count} ${count === 1 ? 'entry' : 'entries'} to download${progress.totalBytes !== null ? `, ${progress.totalBytes} bytes` : ''}.`)
           } else if (event.event === 'file') {
             setMessage(`${event.index + 1}/${event.count}: ${event.path}`)
             appendLog(`→ ${event.path}`)
           } else if (event.event === 'fetched') {
             appendLog(`✓ ${event.path}`)
           } else if (event.event === 'error') {
-            appendLog(`Fehler: ${event.message}`)
+            appendLog(`Error: ${event.message}`)
           }
           tick()
         },
@@ -318,7 +318,7 @@ function runMediaFetch(ctx, { job, setProgress, appendLog, setMessage, onCancel,
         },
         onExit: (code, sig) => {
           if (signal.aborted) {
-            appendLog('Abgebrochen. Teilweise geladene Dateien bleiben liegen; „Fortsetzen“ macht dort weiter.')
+            appendLog('Cancelled. Partly downloaded files stay; “Resume” continues from there.')
             finish(() => resolve({ cancelled: true }))
             return
           }
@@ -328,16 +328,16 @@ function runMediaFetch(ctx, { job, setProgress, appendLog, setMessage, onCancel,
             meter.phase = null
             meter.sample({ done: snap.done })
             setProgress({ ...meter.snapshot(), pct: 100, rate: null, eta: 0 })
-            setMessage('Alle Dateien geladen.')
+            setMessage('All files downloaded.')
             finish(() => resolve({ model: params.model, profile: params.profile, fetched: progress.fetched }))
             return
           }
-          const reason = progress.error ?? `media-api-models fetch endete mit Status ${code}${sig ? ` (${sig})` : ''}`
-          finish(() => reject(new AppError(502, 'fetch_failed', `${reason}. Details stehen im Job-Log.`)))
+          const reason = progress.error ?? `media-api-models fetch ended with status ${code}${sig ? ` (${sig})` : ''}`
+          finish(() => reject(new AppError(502, 'fetch_failed', `${reason}. Details are in the job log.`)))
         },
       })
       child.on('error', (err) =>
-        finish(() => reject(new AppError(500, 'fetch_failed', `podman konnte nicht gestartet werden: ${err.message}`))),
+        finish(() => reject(new AppError(500, 'fetch_failed', `podman could not be started: ${err.message}`))),
       )
       // A cancel that arrived while the process was being started.
       if (signal.aborted) child.kill('SIGTERM')
@@ -356,10 +356,10 @@ function runMediaFetch(ctx, { job, setProgress, appendLog, setMessage, onCancel,
  */
 export async function resumeMediaFetch(ctx, jobId) {
   const previous = ctx.jobs.get(jobId)
-  if (previous.type !== 'media-model-fetch') throw badRequest('Dieser Job ist kein Media-API-Download.')
-  if (!previous.finished) throw conflict('Dieser Download läuft noch — er muss nicht fortgesetzt werden.')
+  if (previous.type !== 'media-model-fetch') throw badRequest('This job is not a Media API download.')
+  if (!previous.finished) throw conflict('This download is still running — it does not need to be resumed.')
   const { model, profile, task } = previous.meta ?? {}
-  if (!model) throw badRequest('Zu diesem Job sind keine Download-Angaben gespeichert.')
+  if (!model) throw badRequest('No download parameters are stored for this job.')
   const job = await startMediaFetch(ctx, { model, profile, task: task || undefined })
   ctx.jobs.cancel(previous.id)
   return job

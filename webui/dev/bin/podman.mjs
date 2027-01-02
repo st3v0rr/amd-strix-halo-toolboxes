@@ -239,7 +239,7 @@ function mediaCli(args, modelsDir) {
   let index = 0
   let written = 0
   process.on('SIGTERM', () => {
-    process.stderr.write('\nAbgebrochen.\n')
+    process.stderr.write('\nCancelled.\n')
     process.exit(143)
   })
   const step = () => {

@@ -136,7 +136,7 @@ export function mediaRoutes(ctx) {
   router.post('/secrets/api-key', requireSession, (req, res, next) => {
     try {
       const status = ctx.mediaSecrets.rotate('apiKey')
-      ctx.log.info('Media-API-Schlüssel neu erzeugt.')
+      ctx.log.info('Media API key regenerated.')
       res.json({ secrets: status, restartRequired: true })
     } catch (err) {
       next(err)
@@ -146,7 +146,7 @@ export function mediaRoutes(ctx) {
   router.put('/secrets/api-key', requireSession, validate({ body: keyBody }), (req, res, next) => {
     try {
       const status = ctx.mediaSecrets.setApiKey(req.body.value)
-      ctx.log.info('Media-API-Schlüssel gesetzt.')
+      ctx.log.info('Media API key set.')
       res.json({ secrets: status, restartRequired: true })
     } catch (err) {
       next(err)
@@ -156,7 +156,7 @@ export function mediaRoutes(ctx) {
   router.post('/secrets/session-secret', requireSession, (req, res, next) => {
     try {
       const status = ctx.mediaSecrets.rotate('sessionSecret')
-      ctx.log.info('Media-API-Sitzungsgeheimnis neu erzeugt.')
+      ctx.log.info('Media API session secret regenerated.')
       res.json({ secrets: status, restartRequired: true })
     } catch (err) {
       next(err)

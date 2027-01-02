@@ -49,7 +49,7 @@ export function createMediaSecrets(dir, io = fs) {
       return value || null
     } catch (err) {
       if (err.code === 'ENOENT') return null
-      throw failedDependency(`${file(kind)} ist nicht lesbar: ${err.code ?? err.message}`)
+      throw failedDependency(`${file(kind)} cannot be read: ${err.code ?? err.message}`)
     }
   }
 
@@ -168,7 +168,7 @@ export function createMediaSecrets(dir, io = fs) {
       }
       const keyProblem = checkMediaApiKey(key)
       if (keyProblem) {
-        throw failedDependency(`Der gespeicherte API-Schlüssel (${file('apiKey')}) taugt nicht: ${keyProblem}`)
+        throw failedDependency(`The stored API key (${file('apiKey')}) is unusable: ${keyProblem}`)
       }
       let secret = read('sessionSecret')
       if (!secret) {
@@ -178,7 +178,7 @@ export function createMediaSecrets(dir, io = fs) {
       const secretProblem = checkMediaSessionSecret(secret, key)
       if (secretProblem) {
         throw failedDependency(
-          `Das gespeicherte Sitzungsgeheimnis (${file('sessionSecret')}) taugt nicht: ${secretProblem}`,
+          `The stored session secret (${file('sessionSecret')}) is unusable: ${secretProblem}`,
         )
       }
       // A file someone copied in by hand may be group-readable; the service
@@ -194,7 +194,7 @@ export function createMediaSecrets(dir, io = fs) {
 
     /** Replace a secret with a fresh random one. */
     rotate(kind) {
-      if (!['apiKey', 'sessionSecret'].includes(kind)) throw badRequest(`Unbekanntes Geheimnis '${kind}'.`)
+      if (!['apiKey', 'sessionSecret'].includes(kind)) throw badRequest(`Unknown secret “${kind}”.`)
       const previous = read(kind)
       let next = generate()
       // Astronomically unlikely, but the service refuses a session secret equal to the key.
@@ -207,9 +207,9 @@ export function createMediaSecrets(dir, io = fs) {
     /** Set a key the user chose, e.g. one their clients already carry. */
     setApiKey(value) {
       const problem = checkMediaApiKey(value)
-      if (problem) throw badRequest(`Dieser Schlüssel wäre für die Media API ungültig: ${problem}`)
+      if (problem) throw badRequest(`This key would be invalid for the Media API: ${problem}`)
       if (value === read('sessionSecret')) {
-        throw badRequest('Der Schlüssel muss sich vom Sitzungsgeheimnis unterscheiden.')
+        throw badRequest('The API key must differ from the session secret.')
       }
       const previous = read('apiKey')
       write('apiKey', value)

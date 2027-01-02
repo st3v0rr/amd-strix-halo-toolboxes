@@ -64,7 +64,7 @@ async function fetchHeader(url, token) {
       headers: { Range: `bytes=0-${size - 1}`, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       redirect: 'follow',
     })
-    if (!res.ok) throw new AppError(502, 'hf_error', `Header von ${url} nicht lesbar: HTTP ${res.status}`)
+    if (!res.ok) throw new AppError(502, 'hf_error', `Header of ${url} cannot be read: HTTP ${res.status}`)
     const buf = Buffer.from(await res.arrayBuffer())
     try {
       return { layout: parseLayout(buf), header: buf }
@@ -127,7 +127,7 @@ export function compareLayouts(refLayouts, source) {
         continue
       }
       if (s.dims.join('x') !== t.dims.join('x')) {
-        shape.push(`${t.name}: ${s.dims.join('×')} statt ${t.dims.join('×')}`)
+        shape.push(`${t.name}: ${s.dims.join('×')} instead of ${t.dims.join('×')}`)
         continue
       }
       if (s.type !== t.type) {
@@ -157,7 +157,7 @@ async function sourceTensors(firstAbs) {
   const map = new Map()
   const files = shardPaths(firstAbs)
   for (const file of files) {
-    if (!fs.existsSync(file)) throw badRequest(`Teil der Quelle fehlt: ${path.basename(file)}.`)
+    if (!fs.existsSync(file)) throw badRequest(`Part of the source is missing: ${path.basename(file)}.`)
     const layout = await readLayout(file)
     for (const t of layout.tensors) map.set(t.name, { ...t, file, at: layout.dataStart + t.offset })
   }
@@ -177,25 +177,25 @@ export async function analyzeConversion(ctx, { repo, preset = '', source }) {
   const token = ctx.config.data.hfToken || ''
   const modelsDir = ctx.settings.modelsDir
   const info = await loomPackageInfo(token, repo)
-  if (!info.text) throw badRequest(`${repo} ist kein Textmodell; ein Loom-Server hier bedient nur Textmodelle.`)
+  if (!info.text) throw badRequest(`${repo} is not a text model; a Loom server here serves text models only.`)
   if (preset && !info.presets.some((p) => p.name === preset)) {
-    throw badRequest(`Das Paket hat kein Preset '${preset}'. Vorhanden: ${info.presets.map((p) => p.name).join(', ')}.`)
+    throw badRequest(`The package has no preset “${preset}”. Available: ${info.presets.map((p) => p.name).join(', ')}.`)
   }
   if (!preset && info.presets.length > 1) {
-    throw badRequest(`Das Paket hat mehrere Presets (${info.presets.map((p) => p.name).join(', ')}). Bitte eines wählen.`)
+    throw badRequest(`The package has several presets (${info.presets.map((p) => p.name).join(', ')}). Choose one.`)
   }
   if (!preset && info.presets.length === 1) preset = info.presets[0].name
   const image = loomImage()
-  if (!(await imageId(image))) throw failedDependency(`Das Image ${image} liegt nicht lokal vor. Lade es zuerst unter „Images“.`)
+  if (!(await imageId(image))) throw failedDependency(`The image ${image} is not present locally. Pull it first under “Images”.`)
 
   const sourceAbs = safeResolve(modelsDir, source)
-  if (!/\.gguf$/.test(sourceAbs) || !fs.existsSync(sourceAbs)) throw badRequest(`Keine GGUF-Datei unter ${source}.`)
+  if (!/\.gguf$/.test(sourceAbs) || !fs.existsSync(sourceAbs)) throw badRequest(`No GGUF file at ${source}.`)
   const { map, files: sourceFiles } = await sourceTensors(sourceAbs)
 
   const planned = await plan(image, repo, preset, null)
   const origins = planOrigins(planned.files ?? [], repo, '.', () => null)
   const main = mainOrigin(origins)
-  if (!main) throw new AppError(502, 'loom_plan_failed', 'Das Paket nennt keine GGUF-Gewichte.')
+  if (!main) throw new AppError(502, 'loom_plan_failed', 'The package names no GGUF weights.')
   const refs = []
   for (const f of main.model) {
     const url = `${RAW}/${main.repo}/resolve/${main.revision}/${f.path.split('/').map(encodeURIComponent).join('/')}`
@@ -206,7 +206,7 @@ export async function analyzeConversion(ctx, { repo, preset = '', source }) {
   const warnings = []
   if (cmp.mode === 'requantize' && cmp.sourceBits && cmp.targetBits && cmp.sourceBits < cmp.targetBits + 1.5) {
     warnings.push(
-      `Die Quelle hat nur ${cmp.sourceBits.toFixed(1)} Bit pro Gewicht, das Ziel ${cmp.targetBits.toFixed(1)}: Neu quantisieren aus einer so ungenauen Quelle kostet spürbar Qualität. Besser eine Q8_0- oder BF16-Fassung nehmen.`,
+      `The source has only ${cmp.sourceBits.toFixed(1)} bits per weight, the target ${cmp.targetBits.toFixed(1)}: requantizing from such an imprecise source costs noticeable quality. Use a Q8_0 or BF16 version instead.`,
     )
   }
   const sourceBytes = sourceFiles.reduce((s, f) => s + fs.statSync(f).size, 0)
@@ -242,7 +242,7 @@ async function llamaImage(ctx) {
   for (const ref of [ctx.settings.defaultImage, `${IMAGE_REPO}:vulkan-radv`]) {
     if (ref && kindOfRef(ref) === 'llama' && (await imageId(ref))) return ref
   }
-  throw failedDependency(`Kein llama.cpp-Image liegt lokal vor (z. B. ${IMAGE_REPO}:vulkan-radv). Lade eines unter „Images“.`)
+  throw failedDependency(`No llama.cpp image is present locally (e.g. ${IMAGE_REPO}:vulkan-radv). Pull one under “Images”.`)
 }
 
 /** `podman run` of a llama.cpp tool with the tree mounted and, for GPU work, the GPU. */
@@ -260,7 +260,7 @@ function runTool(jobCtx, argv, { filter = () => true } = {}) {
     const child = stream('podman', argv, {
       onStdout: (l) => (lines.push(l), filter(l) && jobCtx.appendLog(l)),
       onStderr: (l) => (lines.push(l), filter(l) && jobCtx.appendLog(l)),
-      onExit: (code) => (code === 0 ? resolve(lines.join('\n')) : reject(new AppError(502, 'tool_failed', `${argv[argv.indexOf('--entrypoint') + 1]} endete mit Code ${code}. Details stehen im Job-Log.`))),
+      onExit: (code) => (code === 0 ? resolve(lines.join('\n')) : reject(new AppError(502, 'tool_failed', `${argv[argv.indexOf('--entrypoint') + 1]} ended with code ${code}. Details are in the job log.`))),
     })
     child.on('error', reject)
     jobCtx.onCancel(() => child.kill('SIGTERM'))
@@ -315,7 +315,7 @@ export async function graft(refs, sourceMap, outDir, onProgress = () => {}) {
         await fh.write(ref.header, 0, ref.header.length, 0)
         for (const t of ref.layout.tensors) {
           const src = sourceMap.get(t.name)
-          if (!src || src.size !== t.size || src.type !== t.type) throw new Error(`Tensor ${t.name} passt nicht`)
+          if (!src || src.size !== t.size || src.type !== t.type) throw new Error(`Tensor ${t.name} does not match`)
           const inp = await handleFor(src.file)
           let left = t.size
           let from = src.at
@@ -323,7 +323,7 @@ export async function graft(refs, sourceMap, outDir, onProgress = () => {}) {
           while (left > 0) {
             const n = Math.min(left, CHUNK)
             const { bytesRead } = await inp.read(buf, 0, n, from)
-            if (bytesRead !== n) throw new Error(`Quelle zu kurz bei ${t.name}`)
+            if (bytesRead !== n) throw new Error(`Source too short at ${t.name}`)
             await fh.write(buf, 0, n, to)
             left -= n
             from += n
@@ -352,14 +352,14 @@ export async function startLoomConvert(ctx, req) {
   const output = `${LOOM_PACKAGES_DIR}/${name}`
   const modelsDir = ctx.settings.modelsDir
   const outputAbs = safeResolve(modelsDir, output)
-  if (fs.existsSync(outputAbs)) throw conflict(`Unter ${output} liegt schon etwas. Wähle einen anderen Namen oder lösche es zuerst.`)
+  if (fs.existsSync(outputAbs)) throw conflict(`Something already exists at ${output}. Choose another name or delete it first.`)
   if (runningFetch(ctx, output) || ctx.jobs.list({ type: 'loom-convert' }).some((j) => !j.finished && j.meta?.output === output)) {
-    throw conflict(`${output} wird bereits erstellt.`)
+    throw conflict(`${output} is already being created.`)
   }
   const analysis = await analyzeConversion(ctx, req)
   if (analysis.mode === 'incompatible') {
     throw badRequest(
-      `Die Quelle passt nicht zur Vorlage: ${analysis.missingCount ? `${analysis.missingCount} Tensoren fehlen (z. B. ${analysis.missing.slice(0, 3).join(', ')})` : analysis.shape.slice(0, 2).join('; ')}.`,
+      `The source does not match the template: ${analysis.missingCount ? `${analysis.missingCount} tensors missing (e.g. ${analysis.missing.slice(0, 3).join(', ')})` : analysis.shape.slice(0, 2).join('; ')}.`,
     )
   }
   const verify = req.verify !== false
@@ -369,13 +369,13 @@ export async function startLoomConvert(ctx, req) {
   const scratchBytes = analysis.template.bytes * (analysis.mode === 'requantize' ? 2 : 1)
   const disk = await diskUsage(modelsDir)
   if (disk.freeBytes != null && scratchBytes > disk.freeBytes) {
-    throw failedDependency(`Zu wenig Platz: benötigt werden etwa ${gib(scratchBytes)}, frei sind ${gib(disk.freeBytes)}.`)
+    throw failedDependency(`Not enough space: about ${gib(scratchBytes)} needed, ${gib(disk.freeBytes)} free.`)
   }
   if (needsGpu) {
     const avail = memAvailable()
     if (avail !== null && avail < analysis.sourceBytes * 1.05) {
       throw failedDependency(
-        `Für ${analysis.mode === 'requantize' ? 'die Importance-Matrix' : 'die Qualitätsprüfung'} muss das Modell (${gib(analysis.sourceBytes)}) in den Speicher passen, frei sind ${gib(avail)}. Stoppe laufende Server${analysis.mode === 'copy' ? ' oder verzichte auf die Prüfung' : ''}.`,
+        `For ${analysis.mode === 'requantize' ? 'the importance matrix' : 'the quality check'} the model (${gib(analysis.sourceBytes)}) must fit into memory; ${gib(avail)} is free. Stop running servers${analysis.mode === 'copy' ? ' or skip the check' : ''}.`,
       )
     }
   }
@@ -386,7 +386,7 @@ export async function startLoomConvert(ctx, req) {
     {
       type: 'loom-convert',
       lane: 'loom-convert',
-      title: `${analysis.source} → ${output} (${analysis.mode === 'copy' ? 'gleiches Layout, verlustfrei' : 'neu quantisiert'})`,
+      title: `${analysis.source} → ${output} (${analysis.mode === 'copy' ? 'same layout, lossless' : 'requantized'})`,
       meta: { ...meta, output, verify },
     },
     (jobCtx) => runConvert(ctx, jobCtx, { ...req, analysis, internal: _internal, output, outputAbs, scratch, jobKey, verify, llama }),
@@ -407,10 +407,10 @@ async function runConvert(ctx, jobCtx, p) {
     let texts = null
     const wikitext = async () => {
       if (texts) return texts
-      setMessage('lädt Wikitext für Kalibrierung und Prüfung …')
+      setMessage('Downloading Wikitext for calibration and the quality check…')
       const zip = path.join(scratchAbs, 'wikitext.zip')
       const res = await fetch(WIKITEXT, { redirect: 'follow' })
-      if (!res.ok) throw new AppError(502, 'hf_error', `Wikitext nicht ladbar: HTTP ${res.status}`)
+      if (!res.ok) throw new AppError(502, 'hf_error', `Wikitext cannot be downloaded: HTTP ${res.status}`)
       fs.writeFileSync(zip, Buffer.from(await res.arrayBuffer()))
       await run('python3', ['-I', '-c', 'import sys, zipfile\nz = zipfile.ZipFile(sys.argv[1])\nfor n in z.namelist():\n    if n.endswith(("wiki.train.raw", "wiki.test.raw")):\n        open(sys.argv[2] + "/" + n.rsplit("/", 1)[-1], "wb").write(z.read(n))', zip, scratchAbs], { timeoutMs: 60_000 })
       texts = { train: path.join(scratchAbs, 'wiki.train.raw'), test: path.join(scratchAbs, 'wiki.test.raw') }
@@ -419,14 +419,14 @@ async function runConvert(ctx, jobCtx, p) {
 
     if (p.analysis.mode === 'requantize') {
       const t = await wikitext()
-      setMessage('llama-imatrix berechnet die Importance-Matrix …')
+      setMessage('llama-imatrix is computing the importance matrix…')
       const imatrix = path.join(scratchAbs, 'imatrix.gguf')
       await runTool(jobCtx, toolArgv(p.llama, modelsDir, 'llama-imatrix', ['-m', inTree(p.internal.sourceAbs), '-f', inTree(t.train), '-c', '512', '--chunks', '100', '-ngl', '999', '-fa', 'on', '-o', inTree(imatrix)]), { filter: (l) => /chunk|Final|error/i.test(l) })
       if (signal.aborted) return { cancelled: true }
       const typesFile = path.join(scratchAbs, 'tensor-types.txt')
       fs.writeFileSync(typesFile, tensorTypeFile(refs.map((r) => r.layout)))
       const raw = path.join(scratchAbs, 'requantized.gguf')
-      setMessage('llama-quantize quantisiert ins Layout der Vorlage …')
+      setMessage('llama-quantize is quantizing into the template\'s layout…')
       await runTool(jobCtx, toolArgv(p.llama, modelsDir, 'llama-quantize', ['--allow-requantize', '--imatrix', inTree(imatrix), '--tensor-type-file', inTree(typesFile), inTree(p.internal.sourceAbs), inTree(raw), 'Q4_K_M'], { gpu: false }), { filter: (l) => /size|error|time/i.test(l) })
       if (signal.aborted) return { cancelled: true }
       sourceMap = new Map()
@@ -434,7 +434,7 @@ async function runConvert(ctx, jobCtx, p) {
       for (const t of layout.tensors) sourceMap.set(t.name, { ...t, file: raw, at: layout.dataStart + t.offset })
     }
 
-    setMessage('schreibt die Gewichte im Layout der Vorlage …')
+    setMessage('Writing the weights in the template\'s layout…')
     const graftDir = path.join(scratchAbs, 'graft')
     let lastPct = -1
     await graft(refs, sourceMap, graftDir, (done, total) => {
@@ -442,7 +442,7 @@ async function runConvert(ctx, jobCtx, p) {
       if (pct !== lastPct) setProgress({ pct, done, total, rate: null, eta: null })
       lastPct = pct
     })
-    appendLog(`${refs.length} Datei(en) im Layout von ${main.repo} geschrieben.`)
+    appendLog(`${refs.length} file(s) written in the layout of ${main.repo}.`)
     if (signal.aborted) return { cancelled: true }
 
     // The rest of that origin (projector, MTP head) has to be in the same
@@ -457,7 +457,7 @@ async function runConvert(ctx, jobCtx, p) {
       if (found) {
         fs.mkdirSync(path.dirname(target), { recursive: true })
         fs.linkSync(found, target)
-        appendLog(`${f.path}: aus dem Modellbaum übernommen.`)
+        appendLog(`${f.path}: taken from the model tree.`)
       } else {
         missingExtra.push(f)
       }
@@ -469,7 +469,7 @@ async function runConvert(ctx, jobCtx, p) {
 
     if (p.verify) {
       const t = await wikitext()
-      setMessage('prüft die Qualität (KL-Divergenz gegen die Quelle) …')
+      setMessage('Checking the quality (KL divergence against the source)…')
       setProgress({ pct: null, done: null, total: null, rate: null, eta: null })
       const base = path.join(scratchAbs, 'base.kld')
       const common = ['-f', inTree(t.test), '-c', '512', '--chunks', '40', '-ngl', '999', '-fa', 'on']
@@ -478,9 +478,9 @@ async function runConvert(ctx, jobCtx, p) {
       const out = await runTool(jobCtx, toolArgv(p.llama, modelsDir, 'llama-perplexity', ['-m', inTree(path.join(graftDir, refs[0].path)), ...common, '--kl-divergence-base', inTree(base), '--kl-divergence']), { filter: (l) => /Mean|Same top|error/i.test(l) })
       const q = parseKld(out)
       const limit = p.analysis.mode === 'copy' ? KLD_COPY_MAX : KLD_REQUANT_MAX
-      appendLog(`Qualität: KL-Divergenz ${q.kld}, gleiches Top-Token ${q.sameTop} %, Perplexität ×${q.pplRatio}`)
+      appendLog(`Quality: KL divergence ${q.kld}, same top token ${q.sameTop} %, perplexity ×${q.pplRatio}`)
       if (q.kld === null || q.kld > limit) {
-        throw new AppError(422, 'loom_convert_quality', `Die Prüfung schlug fehl: KL-Divergenz ${q.kld ?? 'unlesbar'} (erlaubt bis ${limit}). Das Ergebnis wird verworfen.`)
+        throw new AppError(422, 'loom_convert_quality', `The quality check failed: KL divergence ${q.kld ?? 'unreadable'} (allowed up to ${limit}). The result is discarded.`)
       }
       fs.rmSync(base, { force: true })
     }
@@ -503,7 +503,7 @@ async function runConvert(ctx, jobCtx, p) {
     if (!installed) return { cancelled: true }
     ok = true
     setProgress({ pct: 100, done: null, total: null, rate: null, eta: 0 })
-    appendLog(`Fertig: ${p.output}.`)
+    appendLog(`Done: ${p.output}.`)
     return { output: p.output }
   } finally {
     // The package holds hard links to the written files; the scratch copies go.

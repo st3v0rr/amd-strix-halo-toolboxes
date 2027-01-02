@@ -166,12 +166,12 @@ export const mediaConfigSchema = z.object({
    * Host address the port is published on. Loopback by default: the service
    * speaks plain HTTP, so anything wider belongs behind a TLS reverse proxy.
    */
-  bindAddress: z.string().refine(isIpv4, 'keine IPv4-Adresse').default('127.0.0.1'),
+  bindAddress: z.string().refine(isIpv4, 'not an IPv4 address').default('127.0.0.1'),
   /** Where a reverse proxy serves the service, for the playground link. '' = none. */
   publicUrl: z
     .string()
     .max(400)
-    .refine((v) => v === '' || parsePublicUrl(v) !== null, 'keine http(s)-Adresse')
+    .refine((v) => v === '' || parsePublicUrl(v) !== null, 'not an http(s) address')
     .default(''),
   /** '' means the media model tree of the general settings (settings.mediaModelsDir). */
   modelsDir: z.string().max(1000).default(''),
@@ -187,7 +187,7 @@ export const mediaConfigSchema = z.object({
   cookieSecure: z.boolean().default(false),
   allowXApiKey: z.boolean().default(true),
   corsOrigins: z
-    .array(z.string().refine((v) => parseOrigin(v) !== null, 'keine http(s)-Origin'))
+    .array(z.string().refine((v) => parseOrigin(v) !== null, 'not an http(s) origin'))
     .max(16)
     .default([]),
   sessionTtlHours: z.number().int().min(1).max(720).default(12),

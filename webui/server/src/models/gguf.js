@@ -64,7 +64,7 @@ class Reader {
 
   async ensure(n) {
     if (this.pos + n <= this.buf.length) return
-    if (this.offset + n > MAX_METADATA_BYTES) throw new Error('GGUF-Metadaten ungewöhnlich groß')
+    if (this.offset + n > MAX_METADATA_BYTES) throw new Error('GGUF metadata unusually large')
     const rest = this.buf.subarray(this.pos)
     const want = Math.max(n - rest.length, CHUNK)
     const more = Buffer.alloc(want)
@@ -73,7 +73,7 @@ class Reader {
     this.filePos += this.pos
     this.buf = Buffer.concat([rest, more.subarray(0, bytesRead)])
     this.pos = 0
-    if (this.buf.length < n) throw new Error('GGUF-Datei endet mitten in den Metadaten')
+    if (this.buf.length < n) throw new Error('GGUF file ends in the middle of the metadata')
   }
 
   async skip(n) {
@@ -86,7 +86,7 @@ class Reader {
     this.filePos += this.buf.length + (n - inBuf)
     this.buf = Buffer.alloc(0)
     this.pos = 0
-    if (this.filePos > MAX_METADATA_BYTES) throw new Error('GGUF-Metadaten ungewöhnlich groß')
+    if (this.filePos > MAX_METADATA_BYTES) throw new Error('GGUF metadata unusually large')
   }
 
   async u32() {
@@ -100,7 +100,7 @@ class Reader {
     await this.ensure(8)
     const v = this.buf.readBigUInt64LE(this.pos)
     this.pos += 8
-    if (v > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('GGUF-Wert außerhalb des Zahlenbereichs')
+    if (v > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('GGUF value out of the number range')
     return Number(v)
   }
 
@@ -115,7 +115,7 @@ class Reader {
   async scalar(type) {
     const size = FIXED_SIZE[type]
     if (type === T.STRING) return this.string()
-    if (size === undefined) throw new Error(`Unbekannter GGUF-Typ ${type}`)
+    if (size === undefined) throw new Error(`Unknown GGUF type ${type}`)
     await this.ensure(size)
     const b = this.buf
     const p = this.pos
@@ -144,7 +144,7 @@ class Reader {
       case T.F64:
         return b.readDoubleLE(p)
       default:
-        throw new Error(`Unbekannter GGUF-Typ ${type}`)
+        throw new Error(`Unknown GGUF type ${type}`)
     }
   }
 
@@ -157,7 +157,7 @@ class Reader {
       for (let i = 0; i < count; i++) await this.skipArray()
     } else {
       const size = FIXED_SIZE[elemType]
-      if (size === undefined) throw new Error(`Unbekannter GGUF-Typ ${elemType}`)
+      if (size === undefined) throw new Error(`Unknown GGUF type ${elemType}`)
       await this.skip(size * count)
     }
   }
@@ -176,10 +176,10 @@ export async function readGgufMetadata(file, { done } = {}) {
   try {
     const r = new Reader(handle)
     await r.ensure(4)
-    if (r.buf.toString('latin1', 0, 4) !== 'GGUF') throw new Error('Keine GGUF-Datei')
+    if (r.buf.toString('latin1', 0, 4) !== 'GGUF') throw new Error('Not a GGUF file')
     r.pos = 4
     const version = await r.u32()
-    if (version < 2) throw new Error(`GGUF-Version ${version} wird nicht unterstützt`)
+    if (version < 2) throw new Error(`GGUF version ${version} is not supported`)
     await r.u64() // tensor count
     const kvCount = await r.u64()
 

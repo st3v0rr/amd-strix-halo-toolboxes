@@ -110,6 +110,6 @@ export function refreshSecrets(ctx) {
   try {
     ctx.mediaSecrets.status()
   } catch (err) {
-    ctx.log.warn(`Media-API-Geheimnisse nicht lesbar: ${err.message}`)
+    ctx.log.warn(`Media API secrets cannot be read: ${err.message}`)
   }
 }

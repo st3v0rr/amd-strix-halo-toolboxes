@@ -137,10 +137,10 @@ export function serverRoutes(ctx) {
       try {
         const server = await getServerDetail(req.params.name)
         if (server.role === ROLE.rpc) {
-          throw badRequest('Ein RPC-Worker hat keine Profil-Einstellungen.')
+          throw badRequest('An RPC worker has no profile settings.')
         }
         if (server.role === ROLE.media) {
-          throw badRequest('Die Media API wird über „Media API starten“ angelegt, nicht über Profile.')
+          throw badRequest('The Media API is created with “Start Media API”, not through profiles.')
         }
         const profile = profileFromContainer(server)
         // A Loom server's key is a file of its own, not part of its command.
@@ -171,7 +171,7 @@ export function serverRoutes(ctx) {
         // Setting a key is for a person at the browser, as on the detail page:
         // an agent with the API token may start the service, not re-key it.
         if (apiKey !== undefined && req.user?.via !== 'session') {
-          throw forbidden('Einen eigenen Schlüssel setzt nur eine angemeldete Browser-Sitzung, nicht das API-Token.')
+          throw forbidden('Only a signed-in browser session can set its own API key, not an MCP token.')
         }
         const config = resolveMediaConfig(ctx, choices)
         const logs = []
@@ -191,7 +191,7 @@ export function serverRoutes(ctx) {
       // layer only ever sees one shape.
       if (rest.profileId && !rest.name) {
         const profile = ctx.profiles.data.profiles.find((p) => p.id === rest.profileId)
-        if (!profile) throw notFound(`Profil ${rest.profileId} ist unbekannt.`)
+        if (!profile) throw notFound(`Profile ${rest.profileId} is unknown.`)
         spec = specFromProfile(profile)
       }
 
@@ -283,7 +283,7 @@ export function serverRoutes(ctx) {
     }
   })
 
-  router.use((req, res, next) => next(badRequest(`Unbekannte Server-Aktion: ${req.path}`)))
+  router.use((req, res, next) => next(badRequest(`Unknown server action: ${req.path}.`)))
 
   return router
 }

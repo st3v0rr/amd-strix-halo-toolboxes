@@ -28,7 +28,6 @@ function useEstimate(modelPath) {
   })
 }
 
-
 /**
  * VRAM estimate for the selected model, with each context size checked against
  * the live GTT budget.
@@ -41,9 +40,9 @@ export function VramEstimate({ modelPath, gttTotal, onPick }) {
   const estimate = useEstimate(modelPath)
 
   if (!modelPath) return null
-  if (estimate.isLoading) return <p className="small muted">VRAM-Schätzung läuft …</p>
+  if (estimate.isLoading) return <p className="small muted">Estimating VRAM…</p>
   if (estimate.isError) {
-    return <p className="small faint">VRAM-Schätzung nicht verfügbar: {estimate.error.message}</p>
+    return <p className="small faint">No VRAM estimate: {estimate.error.message}</p>
   }
 
   const data = estimate.data
@@ -52,10 +51,10 @@ export function VramEstimate({ modelPath, gttTotal, onPick }) {
   return (
     <div className="stack-sm">
       <div className="row-between">
-        <h3>VRAM-Schätzung</h3>
+        <h3>VRAM estimate</h3>
         <span className="small faint">
-          Modell {formatBytes(data.modelSizeBytes)}
-          {data.maxContext ? ` · max. ${formatNumber(data.maxContext)} Tokens` : ''}
+          Model {formatBytes(data.modelSizeBytes)}
+          {data.maxContext ? ` · trained for ${formatNumber(data.maxContext)} tokens` : ''}
         </span>
       </div>
 
@@ -63,10 +62,10 @@ export function VramEstimate({ modelPath, gttTotal, onPick }) {
         <table className="table">
           <thead>
             <tr>
-              <th>Context</th>
-              <th>KV-Cache</th>
-              <th>Gesamt</th>
-              <th />
+              <th className="num">Context size</th>
+              <th className="num">KV cache</th>
+              <th className="num">Total</th>
+              <th className="actions" aria-label="Actions" />
             </tr>
           </thead>
           <tbody>
@@ -75,22 +74,26 @@ export function VramEstimate({ modelPath, gttTotal, onPick }) {
               const overTrained = data.maxContext ? row.ctxSize > data.maxContext : false
               return (
                 <tr key={row.ctxSize}>
-                  <td className="mono">{formatNumber(row.ctxSize)}</td>
-                  <td className="mono small">{formatBytes(row.kvBytes)}</td>
-                  <td className="mono small">{formatBytes(row.totalBytes)}</td>
-                  <td className="right">
-                    {overBudget ? (
-                      <span className="badge badge-danger">über GTT-Budget</span>
-                    ) : (
-                      <>
-                        {/* Past the training context is a warning, not a stop:
+                  <td className="num">{formatNumber(row.ctxSize)}</td>
+                  <td className="num">{formatBytes(row.kvBytes)}</td>
+                  <td className="num">{formatBytes(row.totalBytes)}</td>
+                  <td className="actions">
+                    <div className="row-end">
+                      {overBudget ? (
+                        <span className="badge badge-danger">Over the GTT budget</span>
+                      ) : (
+                        <>
+                          {/* Past the training context is a warning, not a stop:
                             YaRN-extended models run there by design. */}
-                        {overTrained ? <span className="badge badge-warn">über Trainingskontext</span> : null}{' '}
-                        <button type="button" className="btn btn-sm" onClick={() => onPick?.(row.ctxSize)}>
-                          Übernehmen
-                        </button>
-                      </>
-                    )}
+                          {overTrained ? (
+                            <span className="badge badge-warn">Past the training context</span>
+                          ) : null}
+                          <button type="button" className="btn btn-sm" onClick={() => onPick?.(row.ctxSize)}>
+                            Use
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </td>
                 </tr>
               )
@@ -100,9 +103,7 @@ export function VramEstimate({ modelPath, gttTotal, onPick }) {
       </div>
 
       {data.warning ? <p className="small faint">{data.warning}</p> : null}
-      {gttTotal ? (
-        <p className="small faint">GTT-Budget dieser Maschine: {formatBytes(gttTotal)}.</p>
-      ) : null}
+      {gttTotal ? <p className="small faint">GTT budget of this machine: {formatBytes(gttTotal)}.</p> : null}
     </div>
   )
 }
@@ -137,7 +138,7 @@ export function ContextPicker({ modelPath, value, gttTotal, onChange }) {
 
   return (
     <div className="field">
-      <label htmlFor="ctxSize">Context Size</label>
+      <label htmlFor="ctxSize">Context size</label>
       <input
         id="ctxSize"
         type="number"
@@ -148,7 +149,7 @@ export function ContextPicker({ modelPath, value, gttTotal, onChange }) {
       />
       <input
         type="range"
-        aria-label="Context Size grob wählen"
+        aria-label="Context size, coarse"
         min={STEP}
         max={sliderMax}
         step={STEP}
@@ -158,16 +159,12 @@ export function ContextPicker({ modelPath, value, gttTotal, onChange }) {
       <span className="hint">
         {at ? (
           <>
-            ≈ {formatBytes(at.totalBytes)} gesamt, davon {formatBytes(at.kvBytes)} KV-Cache.
-            {overBudget ? (
-              <strong style={{ color: 'var(--danger)' }}> Über dem GTT-Budget.</strong>
-            ) : null}
-            {overTrained ? (
-              <> Über dem Trainingskontext von {formatNumber(maxContext)}.</>
-            ) : null}
+            ≈ {formatBytes(at.totalBytes)} in total, of which {formatBytes(at.kvBytes)} KV cache.
+            {overBudget ? <strong className="text-danger"> Over the GTT budget.</strong> : null}
+            {overTrained ? <> Past the training context of {formatNumber(maxContext)}.</> : null}
           </>
         ) : (
-          <>Regler in {formatNumber(STEP)}er-Schritten; das Feld nimmt jeden Wert.</>
+          <>The slider moves in steps of {formatNumber(STEP)}; the field takes any value.</>
         )}
       </span>
     </div>

@@ -31,13 +31,22 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (method !== 'GET' && method !== 'HEAD') headers[CSRF_HEADER] = CSRF_VALUE
 
-  const res = await fetch(`/api${path}`, {
-    method,
-    headers,
-    credentials: 'same-origin',
-    body: body === undefined ? undefined : JSON.stringify(body),
-    signal,
-  })
+  let res
+  try {
+    res = await fetch(`/api${path}`, {
+      method,
+      headers,
+      credentials: 'same-origin',
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
+    })
+  } catch (err) {
+    if (err?.name === 'AbortError') throw err
+    // fetch only rejects when no response arrived at all: the service is
+    // down, restarting, or the network is gone. Its own message ("Failed to
+    // fetch", "NetworkError…") differs per browser and says none of that.
+    throw new ApiError(0, 'network', 'The service could not be reached. Check the connection and try again.')
+  }
 
   if (res.status === 204) return null
 
@@ -47,7 +56,9 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
     try {
       payload = JSON.parse(text)
     } catch {
-      payload = { error: { code: 'bad_response', message: text.slice(0, 400) } }
+      payload = {
+        error: { code: 'bad_response', message: text.slice(0, 400) },
+      }
     }
   }
 
@@ -59,7 +70,7 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
     throw new ApiError(
       res.status,
       err.code || 'error',
-      err.message || `Anfrage fehlgeschlagen (${res.status})`,
+      err.message || `Request failed (HTTP ${res.status}).`,
       err.details,
     )
   }

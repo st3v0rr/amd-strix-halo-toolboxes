@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 
-import { get, post } from '../api/client.js'
+import { NAME_RE, PORT_MAX, PORT_MIN, RPC_PORT, SERVER_DEFAULTS } from '../../../shared/constants.js'
+import { get } from '../api/client.js'
 import { ImageSelect } from '../components/ImageSelect.jsx'
 import { Modal } from '../components/Modal.jsx'
 import { StartNotice, useStartNotice } from '../components/StartNotice.jsx'
-import { useToast } from '../components/Toast.jsx'
-
-const IMAGE_REPO = 'docker.io/st3v0rr/amd-strix-halo-toolboxes'
-const RPC_PORT = 50052
+import { FieldError } from '../components/ui.jsx'
+import { inputValue, useStartServer } from './servers/useStartServer.js'
 
 /**
  * Start a ggml-rpc-server that lends this machine's GPU to a llama-server
@@ -18,17 +17,17 @@ const RPC_PORT = 50052
  * context size and no API key. Everything it needs is an image and a port.
  */
 export function StartRpcWorkerDialog({ onClose }) {
-  const toast = useToast()
-  const queryClient = useQueryClient()
-  const settings = useQuery({ queryKey: ['settings'], queryFn: () => get('/settings') })
+  const settings = useQuery({
+    queryKey: ['settings'],
+    queryFn: () => get('/settings'),
+  })
 
   const [form, setForm] = useState({
     name: 'rpc-worker',
-    image: `${IMAGE_REPO}:vulkan-radv`,
+    image: SERVER_DEFAULTS.image,
     port: RPC_PORT,
   })
-  const [replace, setReplace] = useState(false)
-  const [conflictName, setConflictName] = useState(null)
+  const { start, conflictName, clearConflict, replace, setReplace } = useStartServer({ kind: 'rpc', onClose })
 
   useEffect(() => {
     const s = settings.data?.settings
@@ -36,58 +35,56 @@ export function StartRpcWorkerDialog({ onClose }) {
     setForm((f) => ({ ...f, image: s.defaultImage }))
   }, [settings.data])
 
-  const start = useMutation({
-    mutationFn: (body) => post('/servers', body),
-    onSuccess: (result) => {
-      toast.success(`RPC-Worker '${result.name}' gestartet.`)
-      queryClient.invalidateQueries({ queryKey: ['servers'] })
-      onClose()
-    },
-    onError: (err) => {
-      if (err.code === 'conflict' && err.details?.existing) setConflictName(err.details.existing)
-      else toast.error(err)
-    },
-  })
-
   const set = (key) => (e) => {
-    const value = e.target.type === 'number' ? Number(e.target.value) : e.target.value
+    const value = inputValue(e)
     setForm((f) => ({ ...f, [key]: value }))
-    setConflictName(null)
+    clearConflict()
   }
+
+  const errors = {}
+  if (!NAME_RE.test(form.name))
+    errors.name = 'Up to 63 letters, digits, dots, underscores and hyphens, starting with a letter or digit.'
+  if (!Number.isInteger(form.port) || form.port < PORT_MIN || form.port > PORT_MAX)
+    errors.port = `Between ${PORT_MIN} and ${PORT_MAX}.`
+  const invalid = Object.keys(errors).length > 0
+
+  const allowCustom = settings.data?.settings?.allowCustomImages
+  const notice = useStartNotice({
+    role: 'rpc',
+    port: form.port,
+    name: form.name,
+  })
 
   function submit(event) {
     event.preventDefault()
+    if (invalid || notice.portTakenBy) return
     start.mutate({ ...form, role: 'rpc', replace })
   }
 
-  const allowCustom = settings.data?.settings?.allowCustomImages
-  const notice = useStartNotice({ role: 'rpc', port: form.port, name: form.name })
-
   return (
     <Modal
-      title="RPC-Worker starten"
+      title="Start RPC worker"
       onClose={onClose}
       footer={
         <>
           <button type="button" className="btn" onClick={onClose} disabled={start.isPending}>
-            Abbrechen
+            Cancel
           </button>
           <button
             type="submit"
             form="start-rpc-form"
             className="btn btn-primary"
-            disabled={start.isPending || !form.name || Boolean(notice.portTakenBy)}
+            disabled={start.isPending || invalid || Boolean(notice.portTakenBy)}
           >
-            {start.isPending ? 'Startet …' : 'Starten'}
+            {start.isPending ? 'Starting…' : 'Start'}
           </button>
         </>
       }
     >
       <form id="start-rpc-form" className="stack" onSubmit={submit}>
         <p className="small faint">
-          Der Worker stellt die GPU dieser Maschine einem llama-server auf einem anderen Rechner
-          zur Verfügung. Ein Modell wird hier nicht gebraucht — die Gewichte kommen über das
-          Netzwerk.
+          The worker lends this machine’s GPU to a llama-server on another machine. No model is needed here —
+          the weights arrive over the network.
         </p>
 
         <StartNotice
@@ -101,13 +98,32 @@ export function StartRpcWorkerDialog({ onClose }) {
 
         <div className="form-grid">
           <div className="field">
-            <label htmlFor="rpc-name">Containername</label>
-            <input id="rpc-name" type="text" required value={form.name} onChange={set('name')} />
+            <label htmlFor="rpc-name">Name</label>
+            <input
+              id="rpc-name"
+              type="text"
+              required
+              value={form.name}
+              aria-invalid={Boolean(errors.name)}
+              onChange={set('name')}
+            />
+            <FieldError>{errors.name}</FieldError>
           </div>
           <div className="field">
-            <label htmlFor="rpc-port">Host-Port</label>
-            <input id="rpc-port" type="number" required value={form.port} onChange={set('port')} />
-            <span className="hint">Im Container immer {RPC_PORT}.</span>
+            <label htmlFor="rpc-port">Host port</label>
+            <input
+              id="rpc-port"
+              type="number"
+              required
+              value={form.port}
+              aria-invalid={Boolean(errors.port)}
+              onChange={set('port')}
+            />
+            {errors.port ? (
+              <FieldError>{errors.port}</FieldError>
+            ) : (
+              <span className="hint">Always {RPC_PORT} inside the container.</span>
+            )}
           </div>
         </div>
 
@@ -119,8 +135,8 @@ export function StartRpcWorkerDialog({ onClose }) {
             <ImageSelect id="rpc-image" value={form.image} onChange={set('image')} />
           )}
           <span className="hint">
-            Muss auf allen Knoten des Clusters derselbe Build sein — das RPC-Protokoll ist zwischen
-            llama.cpp-Versionen nicht kompatibel.
+            Must be the same build on every node of the cluster — the RPC protocol is not compatible between
+            llama.cpp versions.
           </span>
         </div>
       </form>

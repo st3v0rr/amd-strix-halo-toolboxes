@@ -40,7 +40,7 @@ async function volumeMountpoint(volume) {
 export function assertSafeMountpoint(mountpoint, volume) {
   const segments = mountpoint.split(path.sep).filter(Boolean)
   if (!path.isAbsolute(mountpoint) || segments.length < 4 || !segments.includes(volume)) {
-    throw badRequest(`Unerwarteter Volume-Pfad, wird nicht angefasst: ${mountpoint}`)
+    throw badRequest(`Unexpected volume path, left untouched: ${mountpoint}`)
   }
 }
 
@@ -86,7 +86,7 @@ async function measure(dir) {
 
 function assertRpc(server) {
   if (server.role !== ROLE.rpc) {
-    throw badRequest(`'${server.name}' ist kein RPC-Worker und hat keinen Tensor-Cache.`)
+    throw badRequest(`“${server.name}” is not an RPC worker and has no tensor cache.`)
   }
 }
 
@@ -121,7 +121,7 @@ export async function clearRpcCache(server) {
   assertRpc(server)
   if (server.running) {
     throw conflict(
-      `'${server.name}' läuft. Stoppe den Worker zuerst — bei laufender Übertragung würde das Leeren den Cache unter dem Server wegziehen.`,
+      `“${server.name}” is running. Stop the worker first — during a transfer, clearing would pull the cache out from under the server.`,
     )
   }
 
@@ -139,6 +139,6 @@ export async function clearRpcCache(server) {
     await fsp.rm(path.join(mountpoint, entry), { recursive: true, force: true })
   }
 
-  log.info(`RPC-Cache '${volume}' geleert (${before.files} Dateien).`)
+  log.info(`RPC cache “${volume}” cleared (${before.files} files).`)
   return { volume, cleared: true, freedBytes: before.bytes, freedFiles: before.files }
 }

@@ -1,7 +1,11 @@
+import { useId } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 
 import { get } from '../api/client.js'
+import { PresetSelect } from './PresetSelect.jsx'
 import { formatBytes } from './format.js'
+import { QueryState } from './ui.jsx'
 
 /** The engines a server can run, as the dialogs offer them. */
 export const ENGINES = [
@@ -14,9 +18,12 @@ export const ENGINES = [
  * GPU programs plus a GGUF) instead of a bare GGUF; for Qwen4 it is much faster.
  */
 export function EngineSwitch({ value, onChange }) {
+  const labelId = useId()
   return (
-    <div className="field">
-      <label>Engine</label>
+    <div className="field" role="group" aria-labelledby={labelId}>
+      <span id={labelId} className="small muted">
+        Engine
+      </span>
       <div className="row">
         {ENGINES.map((engine) => (
           <button
@@ -32,9 +39,9 @@ export function EngineSwitch({ value, onChange }) {
       </div>
       {value === 'loom' ? (
         <span className="hint">
-          AMDs Loom mit Programmen, die für genau ein Modell erzeugt sind. Für Qwen4 deutlich schneller als
-          llama.cpp; Chat, Bilder, Tool-Calls und Thinking gehen, <code>stop</code>, JSON-Schema und die
-          Anthropic-API nicht. Es braucht ein Loom-Paket im Modellverzeichnis.
+          AMD’s Loom, with programs generated for exactly one model. For Qwen4 much faster than llama.cpp;
+          chat, images, tool calls and thinking work, <code>stop</code>, JSON schema and the Anthropic API do
+          not. Needs a Loom package in the model directory.
         </span>
       ) : null}
     </div>
@@ -50,54 +57,62 @@ export function EngineSwitch({ value, onChange }) {
  * @param {(patch: {modelPath?: string, loomPreset?: string}) => void} props.onChange
  */
 export function LoomPackagePicker({ value, preset, onChange }) {
-  const packages = useQuery({ queryKey: ['loom-packages'], queryFn: () => get('/models/loom') })
+  const packages = useQuery({
+    queryKey: ['loom-packages'],
+    queryFn: () => get('/models/loom'),
+  })
 
-  if (packages.isLoading) return <div className="empty small">Loom-Pakete werden gesucht …</div>
-  if (packages.isError) return <div className="alert alert-danger small">{packages.error.message}</div>
-
-  const all = packages.data?.packages ?? []
-  if (all.length === 0) {
-    return (
-      <div className="empty small">
-        Unter <code>{packages.data?.modelsDir}</code> liegt kein Loom-Paket. Pakete installiert{' '}
-        <code>loom-fetch</code>, siehe toolboxes_loom/README.md.
-      </div>
-    )
-  }
-
-  const selected = all.find((p) => p.path === value)
   return (
-    <div className="stack-sm">
-      <div className="picker">
-        {all.map((pkg) => (
-          <button
-            type="button"
-            key={pkg.path}
-            className={`picker-item${pkg.path === value ? ' selected' : ''}`}
-            onClick={() => onChange({ modelPath: pkg.path, loomPreset: pkg.presets.length === 1 ? '' : pkg.presets[0] })}
-            title={pkg.path}
-          >
-            <span className="grow truncate">
-              <span className="mono">{pkg.path}</span>
-              <br />
-              <strong>{pkg.title}</strong> <span className="faint small">{pkg.id}</span>
-            </span>
-            <span className="right nowrap small">{pkg.sizeBytes != null ? formatBytes(pkg.sizeBytes) : '–'}</span>
-          </button>
-        ))}
-      </div>
-      {selected && selected.presets.length > 1 ? (
-        <div className="field">
-          <label htmlFor="loom-preset">Preset</label>
-          <select id="loom-preset" value={preset} onChange={(e) => onChange({ loomPreset: e.target.value })}>
-            {selected.presets.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </div>
-      ) : null}
-    </div>
+    <QueryState
+      query={packages}
+      isEmpty={(d) => (d.packages ?? []).length === 0}
+      empty={
+        <>
+          No packages yet. Use “Download package” on the <Link to="/loom-models">Loom packages</Link> page to
+          get one.
+        </>
+      }
+    >
+      {(data) => {
+        const all = data.packages
+        const selected = all.find((p) => p.path === value)
+        return (
+          <div className="stack-sm">
+            <div className="picker">
+              {all.map((pkg) => (
+                <button
+                  type="button"
+                  key={pkg.path}
+                  className={`picker-item${pkg.path === value ? ' selected' : ''}`}
+                  aria-pressed={pkg.path === value}
+                  onClick={() =>
+                    onChange({
+                      modelPath: pkg.path,
+                      loomPreset: pkg.presets.length === 1 ? '' : pkg.presets[0],
+                    })
+                  }
+                  title={pkg.path}
+                >
+                  <span className="grow truncate">
+                    <strong>{pkg.title}</strong>
+                    <br />
+                    <span className="mono">{pkg.path}</span>
+                  </span>
+                  <span className="right nowrap small">{formatBytes(pkg.sizeBytes)}</span>
+                </button>
+              ))}
+            </div>
+            {selected && selected.presets.length > 1 ? (
+              <PresetSelect
+                id="loom-preset"
+                presets={selected.presets}
+                value={preset}
+                onChange={(name) => onChange({ loomPreset: name })}
+              />
+            ) : null}
+          </div>
+        )
+      }}
+    </QueryState>
   )
 }

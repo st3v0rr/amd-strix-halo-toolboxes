@@ -135,7 +135,7 @@ if (!fs.existsSync(configFile)) {
     },
   }
   fs.writeFileSync(configFile, JSON.stringify(config, null, 2), { mode: 0o600 })
-  process.stdout.write('\n  Dev-Zugang angelegt: admin / devdev\n\n')
+  process.stdout.write('\n  Dev account created: admin / devdev\n\n')
 }
 
 // The media API's data would otherwise land in ~/media-api-data, and its real
@@ -166,7 +166,7 @@ function start(name, cmd, args, extraEnv = {}) {
   pipe(child.stdout, process.stdout)
   pipe(child.stderr, process.stderr)
   child.on('exit', (code) => {
-    process.stderr.write(`${prefix}beendet (${code})\n`)
+    process.stderr.write(`${prefix}exited (${code})\n`)
     shutdown()
   })
   children.push(child)

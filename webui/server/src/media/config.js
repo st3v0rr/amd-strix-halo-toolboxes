@@ -82,12 +82,12 @@ function assertNoForeignLinks(label, abs) {
       return // the rest does not exist yet
     }
     if (stat.isSymbolicLink() && !trustedLink(stat, fs.statSync(current))) {
-      throw badRequest(`${label}: ${next} ist ein symbolischer Link. Trag den Pfad ein, auf den er zeigt.`)
+      throw badRequest(`${label}: ${next} is a symbolic link. Enter the path it points to.`)
     }
     const dir = stat.isSymbolicLink() ? fs.statSync(next) : stat
     if (dir.isDirectory() && !safeDir(dir)) {
       throw badRequest(
-        `${label}: in ${next} dürfen andere schreiben — sie könnten den Pfad zwischen Prüfung und Mount austauschen.`,
+        `${label}: others may write in ${next} — they could swap the path between the check and the mount.`,
       )
     }
     current = next
@@ -144,12 +144,12 @@ function protectedDirs() {
  */
 export function checkMediaDir(label, dir) {
   if (typeof dir !== 'string' || !dir || !path.isAbsolute(dir)) {
-    throw badRequest(`${label} muss ein absoluter Pfad sein.`)
+    throw badRequest(`${label} must be an absolute path.`)
   }
   // podman reads `-v src:dst:opts`; a colon or comma in the source would be
   // taken as the next field.
   if (/[:,\0\n\r]/.test(dir)) {
-    throw badRequest(`${label} darf weder ':' noch ',' enthalten — podman läse den Rest als Mount-Option.`)
+    throw badRequest(`${label} must contain neither ':' nor ',' — podman would read the rest as a mount option.`)
   }
   const abs = path.resolve(dir)
   assertNoForeignLinks(label, abs)
@@ -157,7 +157,7 @@ export function checkMediaDir(label, dir) {
   try {
     real = canonical(abs)
   } catch {
-    throw badRequest(`${label} ${abs} führt über einen Link ins Leere.`)
+    throw badRequest(`${label} ${abs} leads through a link to nowhere.`)
   }
   const { home, containing, within } = protectedDirs()
   const homes = new Set([path.resolve(home), canonicalOrSelf(home)])
@@ -166,15 +166,15 @@ export function checkMediaDir(label, dir) {
       if (!inside(candidate, h) || candidate === h) continue
       const first = path.relative(h, candidate).split(path.sep)[0]
       if (first.startsWith('.')) {
-        throw badRequest(`${label} ${abs} liegt in ${path.join(h, first)}; das darf kein Container mounten.`)
+        throw badRequest(`${label} ${abs} lies in ${path.join(h, first)}; no container may mount that.`)
       }
     }
     const exposed = containing.find((d) => inside(d, candidate))
     if (exposed) {
-      throw badRequest(`${label} ${abs} enthält ${exposed} — der Container bekäme Zugriff darauf. Wähle einen eigenen Unterordner.`)
+      throw badRequest(`${label} ${abs} contains ${exposed} — the container would get access to it. Choose a dedicated subfolder.`)
     }
     const nested = within.find((d) => inside(candidate, d))
-    if (nested) throw badRequest(`${label} ${abs} liegt in ${nested}; das darf kein Container mounten.`)
+    if (nested) throw badRequest(`${label} ${abs} lies in ${nested}; no container may mount that.`)
   }
   return real
 }
@@ -189,13 +189,13 @@ export function ensureMediaDir(label, dir, mode) {
   try {
     fs.mkdirSync(real, { recursive: true, mode })
   } catch (err) {
-    throw failedDependency(`Verzeichnis ${real} lässt sich nicht anlegen: ${err.message}`)
+    throw failedDependency(`Directory ${real} cannot be created: ${err.message}`)
   }
   const again = checkMediaDir(label, real)
   const stat = fs.lstatSync(again)
   const uid = typeof process.getuid === 'function' ? process.getuid() : null
   if (again !== real || !stat.isDirectory() || (uid !== null && stat.uid !== uid && stat.uid !== 0)) {
-    throw conflict(`${label} ${real} hat sich beim Prüfen verändert oder gehört nicht diesem Benutzer.`)
+    throw conflict(`${label} ${real} changed during the check or does not belong to this user.`)
   }
   return real
 }
@@ -223,12 +223,12 @@ export function verifyMediaMounts(mounts, pins) {
   for (const pin of pins) {
     const mount = mounts.find((m) => m.Destination === pin.destination)
     if (!mount || mount.Source !== pin.path) {
-      throw conflict(`${pin.label}: podman würde ${mount?.Source ?? 'nichts'} statt ${pin.path} mounten — abgebrochen.`)
+      throw conflict(`${pin.label}: podman would mount ${mount?.Source ?? 'nothing'} instead of ${pin.path} — aborted.`)
     }
     const again = checkMediaDir(pin.label, pin.path)
     const st = fs.lstatSync(again)
     if (again !== pin.path || !st.isDirectory() || st.dev !== pin.dev || st.ino !== pin.ino) {
-      throw conflict(`${pin.label} ${pin.path} wurde zwischen Prüfung und Start ersetzt — abgebrochen.`)
+      throw conflict(`${pin.label} ${pin.path} was replaced between the check and the start — aborted.`)
     }
   }
 }
@@ -243,7 +243,7 @@ export function assertMediaImageAllowed(ctx, image) {
   const allowed = MEDIA_TAGS.map((tag) => `${IMAGE_REPO}:${tag}`)
   if (!allowed.includes(image)) {
     throw badRequest(
-      `Nur das Media-API-Image (${allowed.join(', ')}) ist erlaubt. Beliebige Images lassen sich in den Einstellungen freischalten.`,
+      `Only the Media API image (${allowed.join(', ')}) is allowed. Arbitrary images can be enabled in the settings.`,
     )
   }
 }
@@ -259,15 +259,15 @@ export function mediaModelsDir(ctx, config = ctx.media.data) {
  * the tree the models may default to is a general setting of its own.
  */
 export function checkMediaConfig(ctx, config) {
-  const modelsDir = checkMediaDir('Das Modellverzeichnis', mediaModelsDir(ctx, config))
-  const dataDir = checkMediaDir('Das Datenverzeichnis', config.dataDir)
+  const modelsDir = checkMediaDir('The models directory', mediaModelsDir(ctx, config))
+  const dataDir = checkMediaDir('The data directory', config.dataDir)
   if (inside(modelsDir, dataDir) || inside(dataDir, modelsDir)) {
-    throw badRequest('Modell- und Datenverzeichnis dürfen nicht ineinander liegen.')
+    throw badRequest('The models directory and the data directory must not lie inside each other.')
   }
   if (config.allowDownloads && config.modelsReadOnly) {
     throw badRequest(
-      'Lädt der Dienst selbst herunter, braucht er einen beschreibbaren Modell-Mount. Entweder ' +
-        '„schreibgeschützt“ abschalten oder Downloads dem Dienst verbieten und über „Laden“ holen.',
+      'A service that downloads by itself needs a writable models mount. Either turn off ' +
+        '“read-only” or disallow downloads by the service and use “Download” instead.',
     )
   }
   return { modelsDir, dataDir }
@@ -287,7 +287,7 @@ export function resolveMediaConfig(ctx, patch) {
   const merged = mediaConfigSchema.safeParse({ ...ctx.media.data, ...patch })
   if (!merged.success) {
     const issue = merged.error.issues[0]
-    throw badRequest(`Ungültige Eingabe bei ${issue.path.join('.')}: ${issue.message}`)
+    throw badRequest(`Invalid input at ${issue.path.join('.')}: ${issue.message}`)
   }
   const config = { ...merged.data, updatedAt: new Date().toISOString() }
   assertMediaImageAllowed(ctx, config.image)
@@ -311,7 +311,7 @@ export async function saveMediaConfig(ctx, config) {
       await ctx.media.flush()
     } catch (rollbackErr) {
       throw failedDependency(
-        `Die Media-API-Einstellungen konnten nicht gespeichert und der alte Stand nicht wiederhergestellt werden: ${rollbackErr.message}`,
+        `The Media API settings could not be saved, and the previous state could not be restored: ${rollbackErr.message}`,
       )
     }
     throw err

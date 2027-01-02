@@ -20,23 +20,23 @@ export async function hfFetch(url, token, { text = false } = {}) {
       throw new AppError(
         res.status,
         'hf_forbidden',
-        'Hugging Face verweigert den Zugriff. Für gated Repositories wird ein Token in den Einstellungen benötigt.',
+        'Hugging Face denies access. Gated repositories need a Hugging Face token in the settings.',
       )
     }
     if (res.status === 404) {
-      throw new AppError(404, 'hf_not_found', 'Dieses Repository existiert nicht (oder ist privat).')
+      throw new AppError(404, 'hf_not_found', 'This repository does not exist (or is private).')
     }
     if (!res.ok) {
-      throw new AppError(502, 'hf_error', `Hugging Face antwortete mit ${res.status}.`)
+      throw new AppError(502, 'hf_error', `Hugging Face responded with ${res.status}.`)
     }
     return text ? await res.text() : await res.json()
   } catch (err) {
     if (err instanceof AppError) throw err
     if (err.name === 'AbortError') {
-      throw new AppError(504, 'hf_timeout', 'Hugging Face hat nicht rechtzeitig geantwortet.')
+      throw new AppError(504, 'hf_timeout', 'Hugging Face did not respond in time.')
     }
-    log.warn(`Hugging-Face-Anfrage fehlgeschlagen: ${err.message}`)
-    throw new AppError(502, 'hf_unreachable', `Hugging Face nicht erreichbar: ${err.message}`)
+    log.warn(`Hugging Face request failed: ${err.message}`)
+    throw new AppError(502, 'hf_unreachable', `Hugging Face not reachable: ${err.message}.`)
   } finally {
     clearTimeout(timer)
   }

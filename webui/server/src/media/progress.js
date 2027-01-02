@@ -73,7 +73,7 @@ export class MediaFetchProgress {
         this.fetched = Array.isArray(event.fetched) ? event.fetched.map(String) : []
         break
       case 'error':
-        this.error = String(event.message ?? 'Unbekannter Fehler')
+        this.error = String(event.message ?? 'Unknown error')
         break
       default:
         return null

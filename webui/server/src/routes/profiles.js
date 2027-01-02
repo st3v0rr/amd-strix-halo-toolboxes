@@ -43,7 +43,7 @@ export function profileRoutes(ctx) {
   router.post('/', validate({ body: profileBody }), async (req, res, next) => {
     try {
       if (profiles().some((p) => p.name === req.body.name)) {
-        throw conflict(`Es gibt bereits ein Profil namens '${req.body.name}'.`)
+        throw conflict(`A profile named “${req.body.name}” already exists.`)
       }
       const now = new Date().toISOString()
       const profile = {
@@ -66,7 +66,7 @@ export function profileRoutes(ctx) {
 
   router.get('/:id', validate({ params: idParams }), (req, res, next) => {
     const profile = profiles().find((p) => p.id === req.params.id)
-    if (!profile) return next(notFound(`Profil ${req.params.id} ist unbekannt.`))
+    if (!profile) return next(notFound(`Profile ${req.params.id} is unknown.`))
     res.json({ profile })
   })
 
@@ -76,9 +76,9 @@ export function profileRoutes(ctx) {
     async (req, res, next) => {
       try {
         const existing = profiles().find((p) => p.id === req.params.id)
-        if (!existing) throw notFound(`Profil ${req.params.id} ist unbekannt.`)
+        if (!existing) throw notFound(`Profile ${req.params.id} is unknown.`)
         if (profiles().some((p) => p.name === req.body.name && p.id !== req.params.id)) {
-          throw conflict(`Es gibt bereits ein Profil namens '${req.body.name}'.`)
+          throw conflict(`A profile named “${req.body.name}” already exists.`)
         }
 
         const previousKey = existing.apiKey
@@ -107,7 +107,7 @@ export function profileRoutes(ctx) {
   router.delete('/:id', validate({ params: idParams }), async (req, res, next) => {
     try {
       const profile = profiles().find((p) => p.id === req.params.id)
-      if (!profile) throw notFound(`Profil ${req.params.id} ist unbekannt.`)
+      if (!profile) throw notFound(`Profile ${req.params.id} is unknown.`)
       unregisterSecret(profile.apiKey)
       await ctx.profiles.update((data) => {
         data.profiles = data.profiles.filter((p) => p.id !== req.params.id)
@@ -124,7 +124,7 @@ export function profileRoutes(ctx) {
   router.post('/:id/launch', validate({ params: idParams }), async (req, res, next) => {
     try {
       const profile = profiles().find((p) => p.id === req.params.id)
-      if (!profile) throw notFound(`Profil ${req.params.id} ist unbekannt.`)
+      if (!profile) throw notFound(`Profile ${req.params.id} is unknown.`)
 
       const logs = []
       const result = await createServer(ctx, specFromProfile(profile), {

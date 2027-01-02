@@ -5,56 +5,110 @@ import { JOB_FINISHED_STATUS } from '../../../shared/constants.js'
 import { del, get, post, qs } from '../api/client.js'
 import { useEventStream } from '../api/sse.js'
 import { JobProgress } from '../components/JobProgress.jsx'
+import { ConfirmDialog } from '../components/Modal.jsx'
 import { useToast } from '../components/Toast.jsx'
 import { TransferProgress } from '../components/TransferProgress.jsx'
-import { formatBytes } from '../components/format.js'
+import { formatBytes, plural } from '../components/format.js'
+import { jobStatus } from '../components/status.js'
+import { Section, StateBadge } from '../components/ui.jsx'
 
-const LABEL = {
-  queued: 'Wartet',
-  running: 'Lädt',
-  failed: 'Fehlgeschlagen',
-  cancelled: 'Abgebrochen',
-  interrupted: 'Unterbrochen',
-  done: 'Fertig',
+/**
+ * How each kind of job is worded: the list's title, what its first column
+ * holds, and the verbs of its toasts. A conversion is not a download, so it
+ * never says "downloaded".
+ */
+const KIND = {
+  'model-download': {
+    title: 'Downloads',
+    column: 'Repository',
+    thing: 'Model',
+    noun: 'download',
+    done: 'downloaded',
+    resumed: 'Download resumed.',
+  },
+  'media-model-fetch': {
+    title: 'Downloads',
+    column: 'Model',
+    thing: 'Model',
+    noun: 'download',
+    done: 'downloaded',
+    resumed: 'Download resumed.',
+  },
+  'loom-fetch': {
+    title: 'Downloads',
+    column: 'Package',
+    thing: 'Package',
+    noun: 'download',
+    done: 'downloaded',
+    resumed: 'Download resumed.',
+  },
+  'loom-convert': {
+    title: 'Conversions',
+    column: 'Package',
+    thing: 'Package',
+    noun: 'conversion',
+    done: 'converted',
+    resumed: 'Conversion restarted.',
+  },
 }
 
-const BADGE = {
-  running: 'badge-info',
-  queued: '',
-  failed: 'badge-danger',
-  cancelled: 'badge-warn',
-  interrupted: 'badge-warn',
-  done: 'badge-ok',
+const capitalise = (s) => s.charAt(0).toUpperCase() + s.slice(1)
+
+/** What a job is about, as its row and its toasts name it. */
+function jobName(job) {
+  const meta = job.meta ?? {}
+  if (job.type === 'loom-convert' && meta.output) return meta.output.split('/').pop()
+  return meta.label ?? meta.repo ?? job.title
+}
+
+/** The line under the name: how many files, where to, or from what. */
+function jobDetail(job) {
+  const meta = job.meta ?? {}
+  if (job.type === 'loom-convert') return meta.source ? `from ${meta.source}` : null
+  return (
+    [meta.files ? plural(meta.files, 'file') : null, meta.targetSubdir ? `→ ${meta.targetSubdir}` : null]
+      .filter(Boolean)
+      .join(' ') || null
+  )
 }
 
 /**
- * Every download that has not arrived yet — running, waiting, or stopped short.
+ * Every download (or conversion) that has not arrived yet — running, waiting,
+ * or stopped short.
  *
  * This exists because progress used to live only inside the dialog that started
  * it: closing that dialog left a multi-hour download with nowhere to look. The
  * table is fed by one SSE stream for all jobs rather than one per row, and it is
- * also the only place from which an interrupted download can be picked back up.
+ * also the only place from which an interrupted job can be picked back up.
  *
- * The job type is a parameter because the GGUF page and the media models page
- * each show only their own downloads — they write to different directories and mean
- * different things, so mixing them in one table would be misleading.
+ * The job type is a parameter because every model page shows only its own
+ * jobs — they write to different directories and mean different things, so
+ * mixing them in one table would be misleading. Title and wording follow the
+ * type; `title` overrides the title.
  *
  * @param {object} props
  * @param {string} [props.type] job type to list
  * @param {string[]} [props.invalidate] query key to refetch when one finishes
  * @param {(id: string) => string} [props.resumePath] API path that resumes a job
+ * @param {string} [props.title]
  */
 export function ModelDownloadQueue({
   type = 'model-download',
   invalidate = ['models'],
   resumePath = (id) => `/models/downloads/${id}/resume`,
+  title,
 }) {
   const toast = useToast()
   const queryClient = useQueryClient()
   const [expanded, setExpanded] = useState(null)
+  const [pendingCancel, setPendingCancel] = useState(null)
+  const kind = KIND[type] ?? KIND['model-download']
 
   const QUEUE_KEY = ['jobs', type]
-  const jobs = useQuery({ queryKey: QUEUE_KEY, queryFn: () => get(`/jobs${qs({ type })}`) })
+  const jobs = useQuery({
+    queryKey: QUEUE_KEY,
+    queryFn: () => get(`/jobs${qs({ type })}`),
+  })
 
   useEventStream(`/jobs/events${qs({ type })}`, {
     job: (job) => {
@@ -69,10 +123,11 @@ export function ModelDownloadQueue({
       // reconnect would be noise.
       if (!known || known.status === job.status) return
       if (job.status === 'done') {
-        toast.success(`${job.meta?.repo ?? job.title} ist geladen.`)
+        toast.success(`${kind.thing} “${jobName(job)}” ${kind.done}.`)
         queryClient.invalidateQueries({ queryKey: invalidate })
       }
-      if (job.status === 'failed') toast.error(job.error ?? `${job.title} fehlgeschlagen.`)
+      if (job.status === 'failed')
+        toast.error(job.error ?? `${capitalise(kind.noun)} of “${jobName(job)}” failed.`)
     },
     removed: ({ id }) => {
       queryClient.setQueryData(QUEUE_KEY, (prev) => ({
@@ -82,112 +137,145 @@ export function ModelDownloadQueue({
     },
   })
 
+  // Cancelling a running job stops it; on a finished one the same call only
+  // drops it from the list (no files are touched), so that needs no question.
   const cancel = useMutation({
     mutationFn: (id) => del(`/jobs/${id}`),
+    onSuccess: () => setPendingCancel(null),
     onError: (err) => toast.error(err),
     onSettled: () => queryClient.invalidateQueries({ queryKey: QUEUE_KEY }),
   })
 
   const resume = useMutation({
     mutationFn: (id) => post(resumePath(id)),
-    onSuccess: () => toast.success('Download wird fortgesetzt.'),
+    onSuccess: () => toast.success(kind.resumed),
     onError: (err) => toast.error(err),
     onSettled: () => queryClient.invalidateQueries({ queryKey: QUEUE_KEY }),
   })
 
-  // Completed downloads drop out of the queue; the model table below lists them.
+  // Completed jobs drop out of the queue; the table below lists their result.
   const queue = (jobs.data?.jobs ?? []).filter((job) => job.status !== 'done')
   if (queue.length === 0) return null
 
   const active = queue.filter((job) => !JOB_FINISHED_STATUS.includes(job.status)).length
 
   return (
-    <div className="card table-wrap">
-      <div className="card-head">
-        <strong>Downloads</strong>
-        <span className="small faint">
-          {active > 0
-            ? `${active} aktiv — läuft weiter, auch wenn diese Seite geschlossen wird`
-            : 'Angehalten — „Fortsetzen“ nimmt den Download wieder auf'}
-        </span>
-      </div>
+    <Section
+      title={title ?? kind.title}
+      description={
+        active > 0
+          ? `${active} active — keeps running when this page is closed.`
+          : 'Stopped — “Resume” picks it up again.'
+      }
+      className="table-wrap"
+    >
       <table className="table">
         <thead>
           <tr>
-            <th>Repository</th>
+            <th>{kind.column}</th>
             <th>Status</th>
-            <th style={{ width: '42%' }}>Fortschritt</th>
-            <th aria-label="Aktionen" />
+            <th>Progress</th>
+            <th className="actions" aria-label="Actions" />
           </tr>
         </thead>
         <tbody>
           {queue.map((job) => (
-            <DownloadRow
+            <JobRow
               key={job.id}
               job={job}
+              kind={kind}
               expanded={expanded === job.id}
               busy={cancel.isPending || resume.isPending}
               onToggle={() => setExpanded((current) => (current === job.id ? null : job.id))}
-              onCancel={() => cancel.mutate(job.id)}
+              onCancel={() =>
+                JOB_FINISHED_STATUS.includes(job.status) ? cancel.mutate(job.id) : setPendingCancel(job)
+              }
               onResume={() => resume.mutate(job.id)}
             />
           ))}
         </tbody>
       </table>
-    </div>
+
+      {pendingCancel ? (
+        <ConfirmDialog
+          title={`Cancel ${kind.noun}`}
+          message={`The ${kind.noun} of “${jobName(pendingCancel)}” stops. “Resume” in this list starts it again later.`}
+          confirmLabel={`Cancel ${kind.noun}`}
+          busyLabel="Cancelling…"
+          danger
+          busy={cancel.isPending}
+          onConfirm={() => cancel.mutate(pendingCancel.id)}
+          onClose={() => setPendingCancel(null)}
+        />
+      ) : null}
+    </Section>
   )
 }
 
-function DownloadRow({ job, expanded, busy, onToggle, onCancel, onResume }) {
+function JobRow({ job, kind, expanded, busy, onToggle, onCancel, onResume }) {
   const finished = JOB_FINISHED_STATUS.includes(job.status)
   const p = job.progress
+  const name = jobName(job)
+  const detail = jobDetail(job)
 
   return (
     <>
       <tr>
         <td>
-          <strong className="truncate" style={{ display: 'block' }} title={job.meta?.repo}>
-            {job.meta?.repo ?? job.title}
+          <strong className="cell-path" title={name}>
+            {name}
           </strong>
-          <span className="small faint">
-            {job.meta?.files ? `${job.meta.files} Datei(en)` : null}
-            {job.meta?.targetSubdir ? ` → ${job.meta.targetSubdir}` : null}
-          </span>
+          {detail ? (
+            <span className="cell-path small faint mono" title={detail}>
+              {detail}
+            </span>
+          ) : null}
         </td>
         <td>
-          <span className={`badge ${BADGE[job.status] ?? ''}`}>{LABEL[job.status] ?? job.status}</span>
+          <StateBadge state={jobStatus(job.status, job.type)} />
         </td>
         <td>
           {finished ? (
             <span className="small faint">
               {p?.done != null && p?.total != null
-                ? `${formatBytes(p.done)} von ${formatBytes(p.total)} geladen`
-                : (job.error ?? '—')}
+                ? `${formatBytes(p.done)} of ${formatBytes(p.total)}${kind.noun === 'download' ? ' downloaded' : ''}`
+                : (job.error ?? '–')}
             </span>
           ) : (
             <TransferProgress job={job} compact />
           )}
         </td>
-        <td>
-          <div className="row" style={{ justifyContent: 'flex-end' }}>
-            <button type="button" className="btn btn-sm btn-ghost" onClick={onToggle}>
-              {expanded ? 'Details aus' : 'Details'}
+        <td className="actions">
+          <div className="row-end">
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              aria-expanded={expanded}
+              onClick={onToggle}
+            >
+              {expanded ? 'Hide details' : 'Details'}
             </button>
             {finished ? (
-              <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={onResume}>
-                Fortsetzen
+              <button type="button" className="btn btn-sm" disabled={busy} onClick={onResume}>
+                Resume
               </button>
             ) : null}
-            <button type="button" className="btn btn-sm btn-danger" disabled={busy} onClick={onCancel}>
-              {finished ? 'Verwerfen' : 'Abbrechen'}
-            </button>
+            {finished ? (
+              <button type="button" className="btn btn-sm" disabled={busy} onClick={onCancel}>
+                Discard
+              </button>
+            ) : (
+              <button type="button" className="btn btn-sm btn-danger" disabled={busy} onClick={onCancel}>
+                Cancel
+              </button>
+            )}
           </div>
         </td>
       </tr>
       {expanded ? (
         <tr>
           <td colSpan={4}>
-            <JobProgress jobId={job.id} showProgress={false} />
+            <JobProgress jobId={job.id} showProgress={false} cancellable={false} />
           </td>
         </tr>
       ) : null}

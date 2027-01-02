@@ -26,16 +26,16 @@ async function rollbackHfToken(ctx, previous, cause) {
       return c
     })
   } catch (err) {
-    failures.push(`Konfiguration: ${err.code ?? err.message}`)
+    failures.push(`configuration: ${err.code ?? err.message}`)
   }
   try {
     refreshMediaToken(ctx, previous || null)
   } catch (err) {
-    failures.push(`Token-Datei: ${err.code ?? err.message}`)
+    failures.push(`token file: ${err.code ?? err.message}`)
   }
   if (failures.length) {
     throw failedDependency(
-      `Die Token-Transaktion ist fehlgeschlagen und konnte nicht vollständig zurückgesetzt werden (${failures.join('; ')}); beim nächsten Start wird sie aus der Konfiguration repariert.`,
+      `The token transaction failed and could not be rolled back completely (${failures.join('; ')}); it is repaired from the configuration on the next start.`,
     )
   }
   throw cause
@@ -53,7 +53,7 @@ async function updateHfToken(ctx, nextToken) {
       refreshMediaToken(ctx, nextToken || null)
     } catch (err) {
       await rollbackHfToken(ctx, previous, failedDependency(
-        `Die Token-Datei der Media API ließ sich nicht dauerhaft abgleichen (${err.code ?? err.message}); bitte erneut versuchen.`,
+        `The Media API's token file could not be synchronized durably (${err.code ?? err.message}). Try again.`,
       ))
     }
     return false
@@ -64,7 +64,7 @@ async function updateHfToken(ctx, nextToken) {
     refreshMediaToken(ctx, nextToken || null)
   } catch (err) {
     await rollbackHfToken(ctx, previous, failedDependency(
-      `Die Token-Datei der Media API ließ sich nicht dauerhaft schreiben (${err.code ?? err.message}); die Änderung wurde zurückgesetzt — bitte erneut versuchen.`,
+      `The Media API's token file could not be written durably (${err.code ?? err.message}); the change was rolled back. Try again.`,
     ))
   }
   try {
@@ -101,18 +101,18 @@ export function settingsRoutes(ctx) {
 
       if (patch.modelsDir !== undefined) {
         if (!path.isAbsolute(patch.modelsDir)) {
-          throw badRequest('Das Modellverzeichnis muss ein absoluter Pfad sein.')
+          throw badRequest('The models directory must be an absolute path.')
         }
         try {
           fs.mkdirSync(patch.modelsDir, { recursive: true })
         } catch (err) {
-          throw badRequest(`Modellverzeichnis nicht nutzbar: ${err.message}`)
+          throw badRequest(`Models directory cannot be used: ${err.message}`)
         }
       }
       // Mounted into the media container, so held to the same rules as the
       // media settings' own paths. Created only when the service starts.
       if (patch.mediaModelsDir !== undefined) {
-        checkMediaDir('Das Media-Modellverzeichnis', patch.mediaModelsDir)
+        checkMediaDir('The Media API models directory', patch.mediaModelsDir)
       }
 
       if (hfToken !== undefined) await updateHfToken(ctx, hfToken)
@@ -147,7 +147,7 @@ export function settingsRoutes(ctx) {
         return res.json({ ok: true, wasSet: false })
       }
       await updateHfToken(ctx, '')
-      ctx.log.info('Hugging-Face-Token entfernt.')
+      ctx.log.info('Hugging Face token removed.')
       res.json({ ok: true, wasSet: true })
     } catch (err) {
       next(err)

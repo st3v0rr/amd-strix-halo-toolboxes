@@ -6,13 +6,7 @@ import { isLoopbackAddress } from '../../../shared/media.js'
 import { conflict } from '../lib/errors.js'
 import { q, validate } from '../lib/validate.js'
 import { listServers } from '../podman/servers.js'
-import {
-  addRichRule,
-  closePort,
-  firewallStatus,
-  openPort,
-  removeRichRule,
-} from '../system/firewall.js'
+import { addRichRule, closePort, firewallStatus, openPort, removeRichRule } from '../system/firewall.js'
 import { readNetwork } from '../system/network.js'
 
 const portBody = z.object({
@@ -31,8 +25,8 @@ const ruleBody = portBody.extend({
 const rawQuery = z.object({ rule: z.string().min(10).max(400) })
 
 const unmanaged = (port, protocol) =>
-  `Port ${port}/${protocol} gehört zu keinem verwalteten Dienst. Solche Regeln stammen ` +
-  'von woanders und werden hier nicht angefasst — von Hand ändern mit ' +
+  `Port ${port}/${protocol} belongs to no managed service. Such rules come from ` +
+  'elsewhere and are not touched here — change them by hand with ' +
   `firewall-cmd --remove-port=${port}/${protocol}`
 
 /**
@@ -47,15 +41,15 @@ const unmanaged = (port, protocol) =>
  */
 const DETAIL = {
   rpc:
-    'ggml-rpc-server kennt keine Authentifizierung — wer diesen Port erreicht, kann die ' +
-    'GPU dieser Maschine benutzen und beliebige Dateien lesen. Nur in einem ' +
-    'vertrauenswürdigen Netz öffnen.',
-  server: 'llama-server, geschützt durch seinen API-Key.',
-  media: 'Media API, geschützt durch ihren API-Schlüssel.',
+    'ggml rpc-server has no authentication — anyone who reaches this port can use this ' +
+    "machine's GPU and read arbitrary files. Open it only on a " +
+    'trusted network.',
+  server: 'llama-server, protected by its API key.',
+  media: 'Media API, protected by its API key.',
   mediaLoopback:
-    'Media API, nur an 127.0.0.1 gebunden: eine Freigabe in der Firewall bewirkt nichts, ' +
-    'solange sie nicht mit „Im Netzwerk erreichbar“ neu angelegt ist. Alternativ ein ' +
-    'Reverse-Proxy auf dieser Box.',
+    'Media API, bound to 127.0.0.1 only: opening the firewall has no effect ' +
+    'until it is created again with “Reachable from the network”. Alternatively a ' +
+    'reverse proxy on this box.',
 }
 
 /** Ports without authentication. The UI warns harder for these. */
@@ -64,18 +58,18 @@ const UNAUTHENTICATED = new Set(['rpc'])
 /** What a container's port is for, by role. */
 export function describeRole(server) {
   if (server.role === ROLE.rpc) {
-    return { purpose: `RPC-Worker '${server.name}'`, detail: DETAIL.rpc, kind: 'rpc' }
+    return { purpose: `RPC worker “${server.name}”`, detail: DETAIL.rpc, kind: 'rpc' }
   }
   if (server.role === ROLE.media) {
     const loopback = isLoopbackAddress(server.bindAddress)
     return {
-      purpose: `Media API '${server.name}'`,
+      purpose: `Media API “${server.name}”`,
       detail: loopback ? DETAIL.mediaLoopback : DETAIL.media,
       kind: 'media',
       loopbackOnly: loopback,
     }
   }
-  return { purpose: `Server '${server.name}'`, detail: DETAIL.server, kind: 'server' }
+  return { purpose: `Server “${server.name}”`, detail: DETAIL.server, kind: 'server' }
 }
 
 async function requiredPorts(ctx, firewall) {
@@ -92,8 +86,8 @@ async function requiredPorts(ctx, firewall) {
     {
       port: ctx.settings.port,
       protocol: 'tcp',
-      purpose: 'Webinterface',
-      detail: 'Diese Oberfläche. Ohne Freigabe ist sie nur lokal erreichbar.',
+      purpose: 'Web interface',
+      detail: 'This interface. Without a rule it is reachable locally only.',
       kind: 'webui',
       open: isOpen(ctx.settings.port),
       sources: sourcesFor(ctx.settings.port, 'tcp'),

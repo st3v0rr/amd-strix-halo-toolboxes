@@ -6,7 +6,19 @@ import { get } from '../api/client.js'
 import { useEventStream } from '../api/sse.js'
 import { PageHead } from '../components/Layout.jsx'
 import { Sparkline, StatTile } from '../components/Sparkline.jsx'
-import { formatBytes, formatDate, formatDuration, shortImage } from '../components/format.js'
+import { connectionState, linkState } from '../components/status.js'
+import { QueryState, Section, StateBadge } from '../components/ui.jsx'
+import {
+  formatBytes,
+  formatDate,
+  formatLinkSpeed,
+  formatNumber,
+  formatUptime,
+  plural,
+  shortImage,
+} from '../components/format.js'
+import { ServerModelCell, ServerNameCell } from './servers/ServerCells.jsx'
+import { hostPortLabel } from './servers/endpoint.js'
 
 const MAX_HISTORY = 300
 
@@ -15,9 +27,9 @@ const NET_KIND = {
   thunderbolt: { label: 'USB4/TB', color: 'var(--accent)' },
   ethernet: { label: 'LAN', color: 'var(--info)' },
   usb: { label: 'USB', color: 'var(--info)' },
-  wifi: { label: 'WLAN', color: 'var(--info)' },
-  virtual: { label: 'virtuell', color: 'var(--text-faint)' },
-  other: { label: 'sonstige', color: 'var(--info)' },
+  wifi: { label: 'Wi-Fi', color: 'var(--info)' },
+  virtual: { label: 'Virtual', color: 'var(--text-faint)' },
+  other: { label: 'Other', color: 'var(--info)' },
 }
 
 /** Interface kinds where a missing carrier really does mean an unplugged cable. */
@@ -26,14 +38,14 @@ const CABLED = new Set(['ethernet', 'thunderbolt', 'usb'])
 /**
  * What a link's state says in words.
  *
- * A missing carrier is "kein Kabel" only where there is a cable to miss. On
+ * A missing carrier is "No cable" only where there is a cable to miss. On
  * Wi-Fi it means the radio is not associated with an access point, and on
  * anything else we cannot say what the cause is — so both read as plainly
- * disconnected.
+ * not connected.
  */
 function carrierLabel(iface) {
-  if (iface.carrier !== false) return iface.operstate ?? '–'
-  return CABLED.has(iface.kind) ? 'kein Kabel' : 'nicht verbunden'
+  if (iface.carrier !== false) return linkState(iface.operstate).label
+  return CABLED.has(iface.kind) ? 'No cable' : 'Not connected'
 }
 
 export function Dashboard() {
@@ -52,78 +64,82 @@ export function Dashboard() {
     setHistory((prev) => [...prev.slice(-(MAX_HISTORY - 1)), sample])
   }, [])
 
-  const state = useEventStream('/system/events', { snapshot: onSnapshot, tick: onTick })
+  const state = useEventStream('/system/events', {
+    snapshot: onSnapshot,
+    tick: onTick,
+  })
 
   const servers = useQuery({
     queryKey: ['servers'],
     queryFn: () => get('/servers'),
     refetchInterval: 5000,
   })
-  const images = useQuery({ queryKey: ['images'], queryFn: () => get('/images') })
+  const images = useQuery({
+    queryKey: ['images'],
+    queryFn: () => get('/images'),
+  })
 
   const gpu = latest?.gpu
   const cpu = latest?.cpu
   const memory = latest?.memory
   const disk = latest?.disk
-  const running = (servers.data?.servers ?? []).filter((s) => s.running)
   const updates = (images.data?.images ?? []).filter((i) => i.updateAvailable)
 
   const series = (pick) => history.map(pick)
+  const percent = (n) => (n != null ? `${formatNumber(n)} %` : '–')
 
   return (
     <>
-      <PageHead
-        title="Übersicht"
-        description="Auslastung der Box und alles, was gerade läuft."
-      >
-        <span className={`badge ${state === 'open' ? 'badge-ok' : 'badge-warn'}`}>
-          {state === 'open' ? 'live' : state}
-        </span>
+      <PageHead title="Overview" description="How busy the box is, and everything running on it.">
+        <StateBadge state={connectionState(state)} />
       </PageHead>
 
       {updates.length > 0 ? (
         <div className="alert alert-info small">
-          Für {updates.map((i) => i.tag).join(', ')} liegt ein neuerer Build vor —{' '}
-          <Link to="/images">zu den Images</Link>.
+          A newer build is available for {updates.map((i) => i.tag).join(', ')} —{' '}
+          <Link to="/images">go to Images</Link>.
         </div>
       ) : null}
 
       {autostart?.failed?.length ? (
         <div className="alert alert-warn small">
-          Autostart fehlgeschlagen für{' '}
-          {autostart.failed.map((f) => `${f.name} (${f.error})`).join('; ')}.
+          Autostart failed for {autostart.failed.map((f) => `“${f.name}” (${f.error})`).join('; ')}.
         </div>
       ) : null}
 
       {gpu ? (
         <div className="card-grid">
           <StatTile
-            label="GPU-Auslastung"
-            value={gpu.busyPercent != null ? `${gpu.busyPercent} %` : '–'}
+            label="GPU load"
+            value={percent(gpu.busyPercent)}
             values={series((s) => s.gpu?.busyPercent)}
             max={100}
           />
           <StatTile
-            label="GTT belegt"
+            label="GTT used"
             value={gpu.gttUsed != null ? formatBytes(gpu.gttUsed) : '–'}
-            secondary={gpu.gttTotal ? `von ${formatBytes(gpu.gttTotal)} Budget` : null}
+            secondary={gpu.gttTotal ? `of ${formatBytes(gpu.gttTotal)} budget` : null}
             values={series((s) => s.gpu?.gttUsed)}
             max={gpu.gttTotal ?? undefined}
             color="var(--info)"
           />
           <StatTile
-            label="VRAM belegt"
+            label="VRAM used"
             value={gpu.vramUsed != null ? formatBytes(gpu.vramUsed) : '–'}
-            secondary={gpu.vramTotal ? `von ${formatBytes(gpu.vramTotal)}` : null}
+            secondary={gpu.vramTotal ? `of ${formatBytes(gpu.vramTotal)}` : null}
             values={series((s) => s.gpu?.vramUsed)}
             max={gpu.vramTotal ?? undefined}
             color="var(--info)"
           />
           {gpu.temperatureC != null ? (
             <StatTile
-              label="Temperatur"
-              value={`${gpu.temperatureC.toFixed(0)} °C`}
-              secondary={gpu.powerW != null ? `${gpu.powerW.toFixed(1)} W` : null}
+              label="Temperature"
+              value={`${formatNumber(gpu.temperatureC, { maximumFractionDigits: 0 })} °C`}
+              secondary={
+                gpu.powerW != null
+                  ? `${formatNumber(gpu.powerW, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} W`
+                  : null
+              }
               values={series((s) => s.gpu?.temperatureC)}
               color="var(--warn)"
             />
@@ -131,33 +147,36 @@ export function Dashboard() {
         </div>
       ) : (
         <div className="empty small">
-          Keine AMD-GPU in sysfs gefunden — die GPU-Kacheln bleiben leer. Auf einem
-          Entwicklungsrechner ist das normal.
+          No AMD GPU found in sysfs, so the GPU tiles stay empty. That is normal on a development machine.
         </div>
       )}
 
       <div className="card-grid">
         <StatTile
           label="CPU"
-          value={cpu?.busyPercent != null ? `${cpu.busyPercent} %` : '–'}
-          secondary={cpu?.cores ? `${cpu.cores} Kerne · Load ${cpu.load?.[0]?.toFixed(2)}` : null}
+          value={percent(cpu?.busyPercent)}
+          secondary={
+            cpu?.cores
+              ? `${plural(cpu.cores, 'core')} · load ${formatNumber(cpu.load?.[0], { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+              : null
+          }
           values={series((s) => s.cpu?.busyPercent)}
           max={100}
           color="var(--ok)"
         />
         <StatTile
-          label="Arbeitsspeicher"
+          label="Memory"
           value={memory?.usedBytes != null ? formatBytes(memory.usedBytes) : '–'}
-          secondary={memory?.totalBytes ? `von ${formatBytes(memory.totalBytes)}` : null}
+          secondary={memory?.totalBytes ? `of ${formatBytes(memory.totalBytes)}` : null}
           values={series((s) => s.memory?.usedBytes)}
           max={memory?.totalBytes ?? undefined}
           color="var(--ok)"
         />
         {disk ? (
           <StatTile
-            label="Speicherplatz"
+            label="Disk space"
             value={formatBytes(disk.usedBytes)}
-            secondary={`${formatBytes(disk.availableBytes)} frei von ${formatBytes(disk.totalBytes)}`}
+            secondary={`${formatBytes(disk.availableBytes)} free of ${formatBytes(disk.totalBytes)}`}
             values={series((s) => s.disk?.usedBytes)}
             max={disk.totalBytes}
             color="var(--info)"
@@ -165,7 +184,7 @@ export function Dashboard() {
         ) : null}
         {/* The host's, from /proc/uptime — not this app's process. */}
         <StatTile
-          label="Uptime seit Boot"
+          label="Uptime since boot"
           value={latest?.uptime ? formatUptime(latest.uptime) : '–'}
           secondary={bootedAt(latest)}
         />
@@ -173,70 +192,64 @@ export function Dashboard() {
 
       <NetworkSection interfaces={latest?.network} history={history} />
 
-      <section className="card">
-        <div className="card-head">
-          <h2>Laufende Server</h2>
+      <Section
+        title="Running servers"
+        actions={
           <Link to="/servers" className="small">
-            Alle anzeigen
+            Show all
           </Link>
-        </div>
-        {running.length === 0 ? (
-          <p className="muted small">Derzeit läuft kein Server.</p>
-        ) : (
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Modell</th>
-                  <th>Image</th>
-                  <th>Port</th>
-                  <th>CPU</th>
-                  <th>Speicher</th>
-                </tr>
-              </thead>
-              <tbody>
-                {running.map((server) => {
-                  const stats = latest?.containers?.find((c) => c.name === server.name)
-                  return (
-                    <tr key={server.name}>
-                      <td>
-                        <Link to={`/servers/${encodeURIComponent(server.name)}`}>{server.name}</Link>
-                      </td>
-                      <td className="small mono" style={{ maxWidth: 240 }}>
-                        <span className="truncate" style={{ display: 'block' }}>
-                          {server.role === 'media' ? 'Media API' : server.modelPath}
-                        </span>
-                      </td>
-                      <td className="small">{shortImage(server.image)}</td>
-                      <td className="small mono">{server.hostPort}</td>
-                      <td className="small mono">{stats?.cpu ?? '–'}</td>
-                      <td className="small mono">{stats?.memory ?? '–'}</td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+        }
+      >
+        <QueryState
+          query={servers}
+          isEmpty={(data) => !(data.servers ?? []).some((s) => s.running)}
+          empty="No server is running."
+        >
+          {(data) => (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Model</th>
+                    <th>Image</th>
+                    <th className="num">Host port</th>
+                    {/* As podman stats reports them, per container. */}
+                    <th className="num">CPU (container)</th>
+                    <th className="num">Memory (container)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.servers
+                    .filter((s) => s.running)
+                    .map((server) => {
+                      const stats = latest?.containers?.find((c) => c.name === server.name)
+                      return (
+                        <tr key={server.name}>
+                          <ServerNameCell server={server} />
+                          <ServerModelCell server={server} />
+                          <td className="small">{shortImage(server.image)}</td>
+                          <td className="num">{hostPortLabel(server)}</td>
+                          <td className="num">{stats?.cpu ?? '–'}</td>
+                          <td className="num">{stats?.memory ?? '–'}</td>
+                        </tr>
+                      )
+                    })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </QueryState>
+      </Section>
     </>
   )
-}
-
-/** Host uptime in days once it runs to them — "312 h" is not how anyone reads it. */
-function formatUptime(seconds) {
-  const days = Math.floor(seconds / 86400)
-  if (days < 1) return formatDuration(seconds)
-  const hours = Math.floor((seconds % 86400) / 3600)
-  return `${days} ${days === 1 ? 'Tag' : 'Tage'} ${hours} h`
 }
 
 /** When the box last booted: the sample's time minus its uptime. */
 function bootedAt(sample) {
   if (!sample?.uptime || !sample.at) return null
   const at = new Date(sample.at).getTime() - sample.uptime * 1000
-  return Number.isFinite(at) ? `gebootet ${formatDate(new Date(at).toISOString())}` : null
+  return Number.isFinite(at) ? `Booted ${formatDate(new Date(at).toISOString())}` : null
 }
 
 /**
@@ -259,34 +272,28 @@ function NetworkSection({ interfaces, history }) {
   const shown = showVirtual ? interfaces : interfaces.filter((n) => n.kind !== 'virtual')
 
   return (
-    <section className="card">
-      <div className="card-head">
-        <h2>Netzwerk</h2>
-        {virtual.length > 0 ? (
-          <button
-            type="button"
-            className="btn btn-sm btn-ghost"
-            onClick={() => setShowVirtual((v) => !v)}
-          >
-            {showVirtual
-              ? 'Virtuelle ausblenden'
-              : `Virtuelle anzeigen (${virtual.length})`}
+    <Section
+      title="Network"
+      actions={
+        virtual.length > 0 ? (
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => setShowVirtual((v) => !v)}>
+            {showVirtual ? 'Hide virtual' : `Show virtual (${virtual.length})`}
           </button>
-        ) : null}
-      </div>
-
+        ) : null
+      }
+    >
       {shown.length === 0 ? (
-        <p className="muted small">Keine Schnittstelle gefunden.</p>
+        <p className="muted small">No interface found.</p>
       ) : (
         <div className="table-wrap">
           <table className="table">
             <thead>
               <tr>
-                <th>Schnittstelle</th>
-                <th>Verbindung</th>
-                <th className="right">Empfangen</th>
-                <th className="right">Gesendet</th>
-                <th style={{ width: '22%' }}>Durchsatz</th>
+                <th>Interface</th>
+                <th>Link</th>
+                <th className="num">Received</th>
+                <th className="num">Sent</th>
+                <th className="col-chart">Throughput</th>
               </tr>
             </thead>
             <tbody>
@@ -297,7 +304,7 @@ function NetworkSection({ interfaces, history }) {
           </table>
         </div>
       )}
-    </section>
+    </Section>
   )
 }
 
@@ -312,26 +319,17 @@ function NetworkRow({ iface, history }) {
   return (
     <tr>
       <td>
-        <strong className="mono">{iface.name}</strong>{' '}
-        <span className="badge">{kind.label}</span>
+        <strong className="mono">{iface.name}</strong> <span className="badge">{kind.label}</span>
         <Addresses list={iface.addresses} />
       </td>
       <td className="small">
         {iface.operstate === 'up' ? (
-          <span>{formatLinkSpeed(iface.speedMbit) ?? 'verbunden'}</span>
+          <span>{formatLinkSpeed(iface.speedMbit) ?? 'Connected'}</span>
         ) : (
           <span className="faint">{carrierLabel(iface)}</span>
         )}
-        {iface.lanes ? (
-          <div className="small faint">
-            {iface.lanes} {iface.lanes === 1 ? 'Lane' : 'Lanes'}
-          </div>
-        ) : null}
-        {iface.errors > 0 ? (
-          <div className="small" style={{ color: 'var(--danger)' }}>
-            {iface.errors} Fehler
-          </div>
-        ) : null}
+        {iface.lanes ? <div className="small faint">{plural(iface.lanes, 'lane')}</div> : null}
+        {iface.errors > 0 ? <div className="small text-danger">{plural(iface.errors, 'error')}</div> : null}
       </td>
       <RateCell perSec={iface.rxBytesPerSec} total={iface.rxBytes} />
       <RateCell perSec={iface.txBytesPerSec} total={iface.txBytes} />
@@ -346,7 +344,7 @@ function NetworkRow({ iface, history }) {
  * The addresses of an interface, IPv4 first.
  *
  * A link with nothing but its kernel-invented address is the normal state of a
- * freshly plugged USB4 cable, and saying "keine IP" there would send someone
+ * freshly plugged USB4 cable, and saying "No IP" there would send someone
  * looking for a hardware fault instead of for the missing configuration — so
  * that case is spelled out rather than swallowed.
  *
@@ -359,11 +357,11 @@ function Addresses({ list }) {
   const auto = (list ?? []).filter((a) => a.auto)
 
   if (configured.length === 0) {
-    if (auto.length === 0) return <div className="small faint">keine IP</div>
+    if (auto.length === 0) return <div className="small faint">No IP</div>
     return (
       <div className="small faint" title={auto.map((a) => a.cidr ?? a.address).join('\n')}>
         <span className="mono">{auto[0].address}</span>
-        <div>nur Link-Local, nicht konfiguriert</div>
+        <div>Link-local only, not configured</div>
       </div>
     )
   }
@@ -377,9 +375,7 @@ function Addresses({ list }) {
         <div key={a.address}>{a.cidr ?? a.address}</div>
       ))}
       {rest.length ? (
-        <div title={rest.map((a) => a.cidr ?? a.address).join('\n')}>
-          + {rest.length} weitere
-        </div>
+        <div title={rest.map((a) => a.cidr ?? a.address).join('\n')}>+ {formatNumber(rest.length)} more</div>
       ) : null}
     </div>
   )
@@ -388,22 +384,9 @@ function Addresses({ list }) {
 /** Current rate, with the counter since boot underneath it. */
 function RateCell({ perSec, total }) {
   return (
-    <td className="right nowrap">
-      <span className="mono">{perSec != null ? `${formatBytes(perSec)}/s` : '–'}</span>
+    <td className="num">
+      <span>{perSec != null ? `${formatBytes(perSec)}/s` : '–'}</span>
       <div className="small faint">{total != null ? formatBytes(total) : '–'}</div>
     </td>
   )
-}
-
-/**
- * The kernel reports link speed in Mbit/s; USB4 links land in the 20–40 Gbit
- * range.
- *
- * The fraction matters: 2500 Mbit is a 2,5-Gbit port, and rounding it to
- * "3 Gbit/s" names a link speed that does not exist.
- */
-function formatLinkSpeed(mbit) {
-  if (!mbit) return null
-  if (mbit < 1000) return `${mbit} Mbit/s`
-  return `${(mbit / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Gbit/s`
 }

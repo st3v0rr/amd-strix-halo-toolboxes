@@ -58,7 +58,7 @@ export function loomImage() {
 /** A package directory name: one plain path segment. */
 export function checkPackageName(name) {
   if (typeof name !== 'string' || !NAME_RE.test(name) || name.endsWith('.')) {
-    throw badRequest('Ungültiger Paketname. Erlaubt sind Buchstaben, Ziffern, Punkt, Unterstrich und Bindestrich.')
+    throw badRequest('Invalid package name. Allowed are letters, digits, dot, underscore and hyphen.')
   }
   return name
 }
@@ -130,7 +130,7 @@ export function parseFetchLine(line) {
   return { phase: m[1], pct: pct ? Number(pct) : null, files: files ?? null }
 }
 
-const PHASES = { Metadata: 'liest das Paket', Access: 'prüft den Zugriff', Output: 'bereitet vor', Fetch: 'holt Dateien', Download: 'lädt Programme', Transfer: 'lädt Programme', Read: 'liest Dateien', Verify: 'prüft Prüfsummen', Transform: 'entpackt Programme', Install: 'installiert', Copy: 'verlinkt', Complete: 'fertig' }
+const PHASES = { Metadata: 'is reading the package', Access: 'is checking access', Output: 'is preparing', Fetch: 'is fetching files', Download: 'is downloading programs', Transfer: 'is downloading programs', Read: 'is reading files', Verify: 'is verifying checksums', Transform: 'is unpacking programs', Install: 'is installing', Copy: 'is linking', Complete: 'is done' }
 
 /** Phases that read the package's large files (the GGUF shards), as opposed to its small programs. */
 const LARGE_FILE_PHASES = new Set(['Verify', 'Read'])
@@ -256,13 +256,13 @@ export async function plan(image, repo, preset, tokenFile) {
   })
   if (code !== 0) {
     const last = (stderr || stdout).trim().split('\n').pop() ?? ''
-    if (/preset: select explicitly/.test(last)) throw badRequest('Das Paket hat mehrere Presets. Bitte eines wählen.')
-    throw new AppError(502, 'loom_plan_failed', `loom-fetch konnte das Paket nicht lesen: ${last.replace(/^loom-fetch:\s*/, '')}`)
+    if (/preset: select explicitly/.test(last)) throw badRequest('The package has several presets. Choose one.')
+    throw new AppError(502, 'loom_plan_failed', `loom-fetch could not read the package: ${last.replace(/^loom-fetch:\s*/, '')}`)
   }
   try {
     return JSON.parse(stdout)
   } catch {
-    throw new AppError(502, 'loom_plan_failed', 'loom-fetch lieferte keinen lesbaren Plan.')
+    throw new AppError(502, 'loom_plan_failed', 'loom-fetch returned no readable plan.')
   }
 }
 
@@ -288,27 +288,27 @@ export async function startLoomFetch(ctx, { repo, preset = '', name = '' }) {
   const output = `${LOOM_PACKAGES_DIR}/${pkgName}`
   const modelsDir = ctx.settings.modelsDir
   const outputAbs = safeResolve(modelsDir, output)
-  if (fs.existsSync(outputAbs)) throw conflict(`Unter ${output} liegt schon etwas. Wähle einen anderen Namen oder lösche es zuerst.`)
+  if (fs.existsSync(outputAbs)) throw conflict(`Something already exists at ${output}. Choose another name or delete it first.`)
   const busy = runningFetch(ctx, output)
-  if (busy) throw conflict(`${output} wird bereits geholt.`, { jobId: busy.id })
+  if (busy) throw conflict(`${output} is already being downloaded.`, { jobId: busy.id })
 
   const info = await loomPackageInfo(ctx.config.data.hfToken || '', repo)
   if (!info.text) {
-    throw badRequest(`${repo} ist kein Textmodell (${info.kinds.join(', ') || 'unbekannt'}); ein Loom-Server hier bedient nur Textmodelle.`)
+    throw badRequest(`${repo} is not a text model (${info.kinds.join(', ') || 'unknown'}); a Loom server here serves text models only.`)
   }
   if (preset && !info.presets.some((p) => p.name === preset)) {
-    throw badRequest(`Das Paket hat kein Preset '${preset}' für den Strix Halo. Vorhanden: ${info.presets.map((p) => p.name).join(', ')}.`)
+    throw badRequest(`The package has no preset “${preset}” for Strix Halo. Available: ${info.presets.map((p) => p.name).join(', ')}.`)
   }
   if (!preset && info.presets.length > 1) {
-    throw badRequest(`Das Paket hat mehrere Presets (${info.presets.map((p) => p.name).join(', ')}). Bitte eines wählen.`)
+    throw badRequest(`The package has several presets (${info.presets.map((p) => p.name).join(', ')}). Choose one.`)
   }
   // The card may list presets for other GPUs too (left out above); loom-fetch
   // still wants a choice then, so the one Strix Halo preset is named.
   if (!preset && info.presets.length === 1) preset = info.presets[0].name
   const image = loomImage()
-  if (!(await imageId(image))) throw failedDependency(`Das Image ${image} liegt nicht lokal vor. Lade es zuerst unter „Images“.`)
+  if (!(await imageId(image))) throw failedDependency(`The image ${image} is not present locally. Pull it first under “Images”.`)
   if (!(await which('hf', ['--version'])).available) {
-    throw failedDependency('Die Hugging-Face-CLI (hf) wurde nicht gefunden; sie lädt die großen Dateien eines Loom-Pakets.')
+    throw failedDependency('The Hugging Face CLI (hf) was not found; it downloads the large files of a Loom package.')
   }
 
   const jobKey = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
@@ -327,14 +327,14 @@ export async function startLoomFetch(ctx, { repo, preset = '', name = '' }) {
   const disk = await diskUsage(modelsDir)
   if (disk.freeBytes != null && missingBytes > disk.freeBytes) {
     if (tokenFile) fs.rmSync(tokenFile, { force: true })
-    throw failedDependency(`Zu wenig Platz: benötigt werden ${gib(missingBytes)}, frei sind ${gib(disk.freeBytes)}.`)
+    throw failedDependency(`Not enough space: ${gib(missingBytes)} needed, ${gib(disk.freeBytes)} free.`)
   }
 
   return ctx.jobs.start(
     {
       type: 'loom-fetch',
       lane: 'model-download',
-      title: `Loom-Paket ${repo}${preset ? `:${preset}` : ''} → ${output} (${gib(missingBytes)} zu laden)`,
+      title: `Loom package ${repo}${preset ? `:${preset}` : ''} → ${output} (${gib(missingBytes)} to download)`,
       meta: { repo, preset, output, missingBytes, reusedBytes, origins: origins.map((o) => ({ origin: o.origin, repo: o.repo, dir: o.dir, missing: o.missing.length })) },
     },
     (jobCtx) => runFetch(ctx, jobCtx, { repo, preset, output, outputAbs, origins, scratch, jobKey, image, tokenFile }),
@@ -356,16 +356,16 @@ export async function prefetchOrigins(ctx, jobCtx, origins, { step = null } = {}
   let offset = 0
   for (const origin of origins) {
     if (origin.missing.length === 0) {
-      appendLog(`${origin.origin}: alle Dateien liegen schon unter ${origin.dir} — nichts zu laden.`)
+      appendLog(`${origin.origin}: all files are already in ${origin.dir} — nothing to download.`)
       continue
     }
     const totalBytes = origin.missing.reduce((s, f) => s + f.size, 0)
-    appendLog(`${origin.origin}: ${origin.missing.length} Datei(en), ${gib(totalBytes)} aus ${origin.repo} → ${origin.dir}`)
+    appendLog(`${origin.origin}: ${origin.missing.length} file(s), ${gib(totalBytes)} from ${origin.repo} → ${origin.dir}`)
     const targetDir = safeResolve(ctx.settings.modelsDir, origin.dir)
     fs.mkdirSync(targetDir, { recursive: true })
     const result = await runDownload(
       ctx,
-      { ...jobCtx, setMessage: () => setMessage(`lädt ${origin.missing.length} Datei(en) aus ${origin.repo}`) },
+      { ...jobCtx, setMessage: () => setMessage(`Downloading ${origin.missing.length} file(s) from ${origin.repo}…`) },
       {
         repo: origin.repo,
         revision: origin.revision,
@@ -396,7 +396,7 @@ export async function installWithLoomFetch(ctx, jobCtx, p) {
   const { appendLog, setMessage, setProgress, onCancel, signal } = jobCtx
   const modelsDir = ctx.settings.modelsDir
   const step = p.step ?? null
-  setMessage('loom-fetch installiert das Paket …')
+  setMessage('loom-fetch is installing the package…')
   setProgress(stageProgress({ step, phase: 'loom-fetch startet' }))
   const name = loomFetchContainer(p.jobKey)
   const argv = buildLoomFetchArgv({ ...p, modelsDir, name })
@@ -455,7 +455,7 @@ export async function installWithLoomFetch(ctx, jobCtx, p) {
           return
         }
         if (line.startsWith('shx-progress-unavailable')) {
-          appendLog('Hinweis: loom-fetch meldet seinen Fortschritt nur grob (alle 30 s).')
+          appendLog('Note: loom-fetch reports its progress only coarsely (every 30 s).')
           return
         }
         if (/^loom-fetch:/.test(line)) lastError = line
@@ -473,7 +473,7 @@ export async function installWithLoomFetch(ctx, jobCtx, p) {
             phase: parsed.phase,
             files: Number.isFinite(totalFiles) ? { done: doneFiles, total: totalFiles } : null,
           }
-          setMessage(`loom-fetch ${PHASES[parsed.phase] ?? parsed.phase}${parsed.files ? ` (${parsed.files} Dateien)` : ''}`)
+          setMessage(`loom-fetch ${PHASES[parsed.phase] ?? parsed.phase}${parsed.files ? ` (${parsed.files} files)` : ''}`)
         } else {
           consoleFallback.phase = parsed.phase
         }
@@ -506,7 +506,7 @@ export async function installWithLoomFetch(ctx, jobCtx, p) {
   if (signal.aborted) return false
   if (code !== 0) {
     if (lastError) appendLog(lastError)
-    throw new AppError(502, 'loom_fetch_failed', `loom-fetch endete mit Code ${code}${lastError ? `: ${lastError.replace(/^loom-fetch:\s*/, '')}` : ''}.`)
+    throw new AppError(502, 'loom_fetch_failed', `loom-fetch ended with code ${code}${lastError ? `: ${lastError.replace(/^loom-fetch:\s*/, '')}` : ''}.`)
   }
   checkLoomPackage(modelsDir, p.output, '', { anyPreset: true })
   return true
@@ -522,10 +522,10 @@ async function runFetch(ctx, jobCtx, p) {
   const count = downloading ? 2 : 1
   try {
     if (downloading) {
-      const step = { index: 1, count, label: 'Große Dateien laden' }
+      const step = { index: 1, count, label: 'Downloading large files' }
       if (!(await prefetchOrigins(ctx, jobCtx, p.origins, { step }))) return { cancelled: true }
     }
-    const step = { index: count, count, label: 'Paket installieren' }
+    const step = { index: count, count, label: 'Installing package' }
     const installed = await installWithLoomFetch(ctx, jobCtx, {
       image: p.image,
       repo: p.repo,
@@ -540,8 +540,8 @@ async function runFetch(ctx, jobCtx, p) {
     })
     if (!installed) return { cancelled: true }
     ok = true
-    jobCtx.setProgress({ ...stageProgress({ pct: 100, step, phase: 'fertig' }), eta: 0 })
-    jobCtx.appendLog(`Fertig: ${p.output}.`)
+    jobCtx.setProgress({ ...stageProgress({ pct: 100, step, phase: 'done' }), eta: 0 })
+    jobCtx.appendLog(`Done: ${p.output}.`)
     return { output: p.output }
   } finally {
     fs.rmSync(safeResolve(modelsDir, p.scratch), { recursive: true, force: true })
@@ -569,13 +569,13 @@ export function deleteLoomPackage(ctx, rel, servers) {
   const pkg = checkLoomPackage(ctx.settings.modelsDir, rel, '', { anyPreset: true })
   const users = servers.filter((s) => s.engine === 'loom' && s.modelPath === pkg.rel).map((s) => s.name)
   if (users.length) {
-    throw conflict(`Das Paket wird von ${users.join(', ')} benutzt. Entferne den Server zuerst.`, { servers: users })
+    throw conflict(`The package is used by ${users.join(', ')}. Remove the server first.`, { servers: users })
   }
-  if (runningFetch(ctx, pkg.rel)) throw conflict('Das Paket wird gerade geholt.')
+  if (runningFetch(ctx, pkg.rel)) throw conflict('The package is being downloaded right now.')
   const abs = safeResolve(ctx.settings.modelsDir, pkg.rel)
-  if (path.resolve(abs) === path.resolve(ctx.settings.modelsDir)) throw badRequest('Das Modellverzeichnis selbst wird nicht gelöscht.')
+  if (path.resolve(abs) === path.resolve(ctx.settings.modelsDir)) throw badRequest('The models directory itself is not deleted.')
   fs.rmSync(abs, { recursive: true, force: true })
   invalidateModelCache()
-  log.info(`Loom-Paket ${pkg.rel} gelöscht.`)
+  log.info(`Loom package ${pkg.rel} deleted.`)
   return { removed: pkg.rel }
 }

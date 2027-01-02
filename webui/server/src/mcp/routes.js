@@ -38,7 +38,7 @@ export function mcpRoutes(ctx) {
   // and can be answered in JSON-RPC's own terms.
   router.use((err, req, res, next) => {
     if (err.type !== 'entity.parse.failed') return next(err)
-    res.status(400).json(errorResponse(null, RPC.parseError, 'Ungültiges JSON.'))
+    res.status(400).json(errorResponse(null, RPC.parseError, 'Invalid JSON.'))
   })
 
   router.post('/', rejectForeignOrigin, bearerOnly, auth, async (req, res, next) => {
@@ -64,7 +64,7 @@ export function mcpRoutes(ctx) {
     res
       .set('Allow', 'POST')
       .status(405)
-      .json(errorResponse(null, RPC.invalidRequest, 'Dieser MCP-Server spricht nur POST (zustandslos, ohne Stream).'))
+      .json(errorResponse(null, RPC.invalidRequest, 'This MCP server speaks POST only (stateless, no stream).'))
   })
 
   return router
@@ -82,16 +82,16 @@ function rejectForeignOrigin(req, res, next) {
   try {
     host = new URL(origin).host
   } catch {
-    return next(forbidden('Origin-Header ist unlesbar.'))
+    return next(forbidden('The Origin header cannot be read.'))
   }
-  return host === req.get('host') ? next() : next(forbidden('Fremde Origin für den MCP-Endpunkt.'))
+  return host === req.get('host') ? next() : next(forbidden('Foreign origin for the MCP endpoint.'))
 }
 
 function bearerOnly(req, res, next) {
   if (bearerFrom(req)) return next()
   return next(
     unauthorized(
-      'Der MCP-Endpunkt braucht einen API-Token (Authorization: Bearer …). Erzeugen lässt er sich unter Einstellungen → MCP-Zugang.',
+      'The MCP endpoint needs an MCP token (Authorization: Bearer …). Create one under Settings → MCP access.',
     ),
   )
 }
@@ -107,7 +107,7 @@ function bearerOnly(req, res, next) {
  * @param {string} authorization the caller's Authorization header, verbatim
  */
 export function loopbackApi(baseUrl, authorization) {
-  if (!baseUrl) throw new Error('Loopback-Adresse ist noch nicht bekannt.')
+  if (!baseUrl) throw new Error('The loopback address is not known yet.')
   return async (method, path, { query, body } = {}) => {
     const url = new URL(`/api${path}`, baseUrl)
     for (const [key, value] of Object.entries(query ?? {})) {
@@ -134,7 +134,7 @@ export function loopbackApi(baseUrl, authorization) {
     }
     if (!res.ok) {
       const err = payload?.error ?? {}
-      throw new ToolError(err.message || `Anfrage fehlgeschlagen (${res.status})`, {
+      throw new ToolError(err.message || `Request failed (${res.status}).`, {
         status: res.status,
         code: err.code,
         details: err.details,

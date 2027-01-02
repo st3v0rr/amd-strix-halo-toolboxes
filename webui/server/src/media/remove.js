@@ -47,7 +47,7 @@ export function parseRemoval(code, stdout, stderr) {
   if (code !== 0) {
     if (/invalid choice: 'remove'/.test(String(stderr))) {
       return failedDependency(
-        'Dieses Media-API-Image kann noch keine Modelle löschen. Lade oder baue das Image neu.',
+        'This Media API image cannot delete models yet. Pull or build the image again.',
       )
     }
     const detail =
@@ -57,12 +57,12 @@ export function parseRemoval(code, stdout, stderr) {
     return new AppError(
       502,
       'remove_failed',
-      `media-api-models remove endete mit Status ${code}${detail ? `: ${redact(detail)}` : ''}`,
+      `media-api-models remove ended with status ${code}${detail ? `: ${redact(detail)}` : ''}`,
     )
   }
   const result = removalSchema.safeParse(doc)
   if (!result.success) {
-    return new AppError(502, 'bad_removal', 'media-api-models remove lieferte eine unbekannte Form.')
+    return new AppError(502, 'bad_removal', 'media-api-models remove returned an unknown shape.')
   }
   return result.data
 }
@@ -74,17 +74,17 @@ async function resolveTarget(ctx, { model, profile }) {
   const entry = inventory.models.find((m) => m.id === model)
   if (!entry) {
     throw notFound(
-      `Kein Modell '${model}'. Vorhanden: ${inventory.models.map((m) => m.id).join(', ') || 'keins'}.`,
+      `No model “${model}”. Available: ${inventory.models.map((m) => m.id).join(', ') || 'none'}.`,
     )
   }
   const chosen = entry.profiles.find((p) => p.id === profile)
   if (!chosen) {
     throw notFound(
-      `${entry.label} hat kein Profil '${profile}'. Vorhanden: ${entry.profiles.map((p) => p.id).join(', ')}.`,
+      `${entry.label} has no profile “${profile}”. Available: ${entry.profiles.map((p) => p.id).join(', ')}.`,
     )
   }
   if (chosen.status === 'unsupported') {
-    throw badRequest(`${entry.label} · ${chosen.label} ist nicht nutzbar; zu löschen gibt es dafür nichts.`)
+    throw badRequest(`${entry.label} · ${chosen.label} cannot be used; there is nothing to delete for it.`)
   }
   return { inventory, entry, chosen, label: `${entry.label} · ${chosen.label}` }
 }
@@ -112,22 +112,22 @@ async function serviceGate(ctx, modelsDir, target) {
   const foreign = servers.filter((s) => s !== own)
   if (foreign.length) {
     throw conflict(
-      `Der Container ${foreign.map((s) => s.name).join(', ')} nutzt dieses Modellverzeichnis und lässt sich nicht fragen, ob er ${label} gerade braucht. Stoppe ihn zuerst.`,
+      `The container ${foreign.map((s) => s.name).join(', ')} uses this models directory and cannot be asked whether it needs ${label} right now. Stop it first.`,
     )
   }
   const status = await mediaStatus(ctx)
   const service = status.service
   if (!service || service.error) {
-    const why = service?.error ?? (status.drift?.secrets ? 'der Schlüssel wurde gewechselt, der Dienst noch nicht neu angelegt' : 'nicht erreichbar')
+    const why = service?.error ?? (status.drift?.secrets ? 'the API key was changed, the service not created again yet' : 'not reachable')
     throw conflict(
-      `Die Media API läuft auf diesem Modellverzeichnis, lässt sich aber nicht fragen, ob sie gerade ${label} benutzt (${why}). Stoppe sie auf der Server-Seite und lösche dann.`,
+      `The Media API runs on this models directory but cannot be asked whether it uses ${label} right now (${why}). Stop it on the Servers page, then delete.`,
       { container: own.name },
     )
   }
   const open = (service.jobs ?? []).filter((j) => OPEN_JOB.includes(j.status) && j.model === entry.id)
   if (open.length) {
     throw conflict(
-      `Die Media API hat ${open.length === 1 ? 'einen offenen Auftrag' : `${open.length} offene Aufträge`} mit ${entry.label}. Lösche erst, wenn ${open.length === 1 ? 'er fertig ist' : 'sie fertig sind'}, oder brich ${open.length === 1 ? 'ihn' : 'sie'} ab.`,
+      `The Media API has ${open.length === 1 ? 'an open job' : `${open.length} open jobs`} with ${entry.label}. Delete only once ${open.length === 1 ? 'it has' : 'they have'} finished, or cancel ${open.length === 1 ? 'it' : 'them'}.`,
       { jobs: open.map((j) => j.id) },
     )
   }
@@ -138,10 +138,10 @@ async function serviceGate(ctx, modelsDir, target) {
 async function runRemove(ctx, inventory, { model, profile, dryRun }) {
   assertMediaImageAllowed(ctx, inventory.image)
   if (!(await imageId(inventory.image))) {
-    throw failedDependency(`Das Image ${inventory.image} liegt nicht lokal vor. Lade es zuerst unter „Images“.`)
+    throw failedDependency(`The image ${inventory.image} is not present locally. Pull it first under “Images”.`)
   }
   const pin = {
-    ...pinMediaDir('Das Modellverzeichnis', inventory.modelsDir, 0o755),
+    ...pinMediaDir('The models directory', inventory.modelsDir, 0o755),
     destination: MEDIA_CONTAINER_MODELS_DIR,
   }
   const argv = buildMediaRemoveArgv({ image: inventory.image, modelsDir: pin.path, model, profile, dryRun })
@@ -155,7 +155,7 @@ async function runRemove(ctx, inventory, { model, profile, dryRun }) {
 
 function residentWarning(gate, label) {
   return gate.resident
-    ? `${label} ist im laufenden Dienst geladen. Er arbeitet damit aus dem Speicher weiter, bis er das Modell wechselt; danach fehlen die Dateien.`
+    ? `${label} is loaded in the running service. It keeps working with it from memory until it switches models; after that the files are missing.`
     : null
 }
 
@@ -169,7 +169,7 @@ export async function planMediaRemoval(ctx, request) {
   let blocked = null
   let gate = { running: false, resident: false, container: null }
   const busy = mediaFetchBusy(ctx)
-  if (busy) blocked = `Es läuft ein Download für die Media API${busy.title ? ` (${busy.title})` : ''} — löschen geht erst danach.`
+  if (busy) blocked = `A Media API download is running${busy.title ? ` (${busy.title})` : ''} — deleting is possible only afterwards.`
   try {
     gate = await serviceGate(ctx, target.inventory.modelsDir, target)
   } catch (err) {
@@ -204,8 +204,8 @@ export async function removeMediaModel(ctx, request) {
       const shared = chosen.shared_with ?? []
       throw conflict(
         shared.length
-          ? `Nichts zu löschen: alles von ${label} auf der Platte nutzt auch ${shared.join(', ')}.`
-          : `Von ${label} liegt nichts auf der Platte.`,
+          ? `Nothing to delete: everything of ${label} on disk is also used by ${shared.join(', ')}.`
+          : `Nothing of ${label} is on disk.`,
         { sharedWith: shared },
       )
     }
@@ -213,7 +213,7 @@ export async function removeMediaModel(ctx, request) {
     try {
       const result = await runRemove(ctx, target.inventory, { ...request, dryRun: false })
       log.info(
-        `Media API: ${label} gelöscht — ${result.files.length} Datei(en), ${result.partials.length} Reste, ${result.bytes} Bytes; ${result.kept.length} geteilte Datei(en) behalten.`,
+        `Media API: ${label} deleted — ${result.files.length} file(s), ${result.partials.length} leftovers, ${result.bytes} bytes; ${result.kept.length} shared file(s) kept.`,
       )
       return {
         model: target.entry.id,

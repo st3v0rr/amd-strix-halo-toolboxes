@@ -34,10 +34,10 @@ async function serviceGet(server, apiKey, path) {
 
 function explainServiceStatus(status) {
   if (status === 401) {
-    return 'Der Dienst lehnt den gespeicherten Schlüssel ab. Nach einem Schlüsselwechsel muss er neu starten.'
+    return 'The service rejects the stored API key. After a key change it has to be restarted.'
   }
-  if (status === 429) return 'Der Dienst drosselt nach zu vielen Fehlversuchen; in ein paar Minuten erneut.'
-  return `Der Dienst antwortete mit ${status}.`
+  if (status === 429) return 'The service is throttling after too many failed attempts; try again in a few minutes.'
+  return `The service responded with ${status}.`
 }
 
 /**
@@ -51,7 +51,7 @@ export async function mediaServiceInfo(ctx, server) {
   const apiKey = ctx.mediaSecrets.apiKey()
   let value
   if (!apiKey) {
-    value = { error: 'Kein API-Schlüssel gespeichert.' }
+    value = { error: 'No API key stored.' }
   } else {
     try {
       const [models, jobs] = await Promise.all([
@@ -69,7 +69,7 @@ export async function mediaServiceInfo(ctx, server) {
         }
       }
     } catch (err) {
-      value = { error: err.name === 'TimeoutError' ? 'Zeitüberschreitung' : err.message }
+      value = { error: err.name === 'TimeoutError' ? 'Timed out' : err.message }
     }
   }
   serviceCache = { key, at: Date.now(), value }

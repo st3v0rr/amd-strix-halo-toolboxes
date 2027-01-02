@@ -5,14 +5,15 @@ import { checkMediaApiKey } from '../../../shared/media.js'
 import { post, put } from '../api/client.js'
 import { ConfirmDialog } from '../components/Modal.jsx'
 import { useToast } from '../components/Toast.jsx'
+import { FieldError, Section } from '../components/ui.jsx'
 import { formatDate } from '../components/format.js'
 
 /**
- * What only the media API has on its detail page: its key, and whether the
+ * What only the Media API has on its detail page: its API key, and whether the
  * container still runs on the stored settings and key.
  *
  * The key is never shown — not here, not through the API. It can be replaced
- * by a fresh random one or by one of the user's own, and only from a browser
+ * by a fresh random one or by one of one's own, and only from a browser
  * session. The service reads it when it starts, hence the restart notice.
  *
  * @param {{name: string, status: object}} props status is GET /media
@@ -23,8 +24,8 @@ export function MediaAccessCard({ name, status: s }) {
   const [custom, setCustom] = useState('')
   const [confirm, setConfirm] = useState(null)
 
-  // Drift is about the container the stored settings describe; another media
-  // container (an older name) has no settings of its own to drift from.
+  // Drift is about the container the stored settings describe; another Media
+  // API container (an older name) has no settings of its own to drift from.
   const own = s.container?.name === name
   const refresh = () => {
     for (const key of [['media'], ['server', name], ['servers']]) {
@@ -36,7 +37,12 @@ export function MediaAccessCard({ name, status: s }) {
     mutationFn: ({ kind, value }) =>
       kind === 'custom' ? put('/media/secrets/api-key', { value }) : post('/media/secrets/api-key'),
     onSuccess: () => {
-      toast.success(s.container?.running ? 'Gespeichert. Der Dienst übernimmt ihn mit dem nächsten Neustart.' : 'Gespeichert.')
+      // The service reads the key file when it starts.
+      toast.success(
+        s.container?.running
+          ? `API key saved — Media API “${name}” uses it after the next restart.`
+          : `API key saved — Media API “${name}” uses it from its next start.`,
+      )
       setCustom('')
       setConfirm(null)
       refresh()
@@ -47,73 +53,68 @@ export function MediaAccessCard({ name, status: s }) {
   const restart = useMutation({
     mutationFn: () => post(`/servers/${encodeURIComponent(name)}/restart`),
     onSuccess: () => {
-      toast.success('Neu gestartet.')
+      toast.success(`Media API “${name}” restarted.`)
       refresh()
     },
     onError: (err) => toast.error(err),
   })
-
 
   const key = s.secrets.apiKey
   const customProblem = custom ? checkMediaApiKey(custom) : null
   const busy = change.isPending || restart.isPending
 
   return (
-    <section className="card stack" style={{ gridColumn: '1 / -1' }}>
-      <div className="card-head">
-        <h2>Zugang</h2>
-      </div>
-
+    <Section className="span-all" title="Access">
       {own && s.drift.config ? (
         <div className="alert alert-info small">
-          <span>
-            Der Container läuft mit älteren Einstellungen. Entferne ihn ausdrücklich auf dieser
-            Detailseite und starte die Media API danach neu; ein unsicheres Ersetzen im laufenden
-            Betrieb wird nicht angeboten.
-          </span>
+          The container runs on older settings. Remove it on this page, then start the Media API again;
+          replacing it while it runs is not offered, as that would not be safe.
         </div>
       ) : null}
       {own && s.drift.secrets ? (
         <div className="alert alert-warn small row-between wrap">
           <span>
-            Der Schlüssel wurde geändert. Der Dienst liest ihn erst beim nächsten Start — bis dahin gilt
-            der alte.
+            The API key was changed. The service reads it only on its next start — until then the old one
+            applies.
           </span>
           <button type="button" className="btn btn-sm" disabled={busy} onClick={() => restart.mutate()}>
-            Neu starten
+            {restart.isPending ? 'Restarting…' : 'Restart'}
           </button>
         </div>
       ) : null}
       {own
         ? s.warnings.map((w) => (
-            <div key={w.text} className={`alert small ${w.level === 'danger' ? 'alert-danger' : 'alert-warn'}`}>
+            <div
+              key={w.text}
+              className={`alert small ${w.level === 'danger' ? 'alert-danger' : 'alert-warn'}`}
+            >
               {w.text}
             </div>
           ))
         : null}
 
       <dl className="kv">
-        <dt>API-Schlüssel</dt>
+        <dt>API key</dt>
         <dd>
           {key.configured ? (
             <>
-              Fingerabdruck <code>{key.fingerprint}</code>
-              <div className="small faint">geändert {formatDate(key.updatedAt)}</div>
+              Fingerprint <code>{key.fingerprint}</code>
+              <div className="small faint">Changed {formatDate(key.updatedAt)}</div>
             </>
           ) : (
-            <span className="faint">wird beim ersten Start erzeugt</span>
+            <span className="faint">Generated on the first start</span>
           )}
         </dd>
       </dl>
       <p className="small muted">
-        Der Schlüssel wird nie angezeigt — weder hier noch über die API. Auf der Box liest ihn{' '}
-        <code>cat {s.secrets.apiKeyFile}</code>. Den Playground öffnet er über dessen eigenes
-        Anmeldeformular; Programme schicken ihn als <code>Authorization: Bearer …</code>.
+        The API key is never shown — neither here nor through the API. On the box,{' '}
+        <code>cat {s.secrets.apiKeyFile}</code> reads it. It opens the playground through the playground’s own
+        sign-in form; programs send it as <code>Authorization: Bearer …</code>.
       </p>
 
-      <div className="row wrap" style={{ alignItems: 'flex-start' }}>
+      <div className="row wrap">
         <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setConfirm('apiKey')}>
-          Schlüssel neu erzeugen
+          Generate new API key
         </button>
         <form
           className="field grow"
@@ -124,38 +125,35 @@ export function MediaAccessCard({ name, status: s }) {
         >
           <div className="row">
             <input
-              aria-label="Eigenen Schlüssel setzen"
+              aria-label="Own API key"
               className="grow"
               type="password"
               autoComplete="new-password"
-              placeholder="eigener Schlüssel, mindestens 16 Zeichen ohne Leerzeichen"
+              placeholder="Own API key: at least 16 characters, no spaces"
               value={custom}
+              aria-invalid={Boolean(customProblem)}
               onChange={(e) => setCustom(e.target.value)}
             />
             <button type="submit" className="btn btn-sm" disabled={!custom || Boolean(customProblem) || busy}>
-              Setzen
+              {change.isPending && custom ? 'Saving…' : 'Set'}
             </button>
           </div>
-          {customProblem ? (
-            <span className="hint" style={{ color: 'var(--danger)' }}>
-              {customProblem}
-            </span>
-          ) : null}
+          <FieldError>{customProblem}</FieldError>
         </form>
       </div>
 
       {confirm === 'apiKey' ? (
         <ConfirmDialog
-          title="API-Schlüssel neu erzeugen"
+          title="Generate new API key"
           danger
-          confirmLabel="Neu erzeugen"
+          confirmLabel="Generate"
+          busyLabel="Generating…"
           busy={change.isPending}
-          message="Alle Clients mit dem alten Schlüssel werden nach dem nächsten Neustart des Dienstes abgewiesen, und alle Playground-Sitzungen enden."
+          message="After the service’s next restart, every client with the old API key is refused, and all playground sessions end."
           onConfirm={() => change.mutate({ kind: 'apiKey' })}
           onClose={() => setConfirm(null)}
         />
       ) : null}
-
-    </section>
+    </Section>
   )
 }

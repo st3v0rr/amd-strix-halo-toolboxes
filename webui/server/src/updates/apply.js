@@ -33,12 +33,12 @@ export async function startUpdate(ctx) {
 
   if (status.dirty) {
     throw failedDependency(
-      `Das Repository hat lokale Änderungen (${status.dirtyFiles.length} Datei(en)). Committe oder verwirf sie, bevor du aktualisierst.`,
+      `The repository has local changes (${status.dirtyFiles.length} file(s)). Commit or discard them before updating.`,
       { dirtyFiles: status.dirtyFiles },
     )
   }
   if (status.behind === 0) {
-    throw failedDependency('Es liegt kein Update vor — der Stand ist bereits aktuell.')
+    throw failedDependency('No update available — already up to date.')
   }
 
   const systemdRun = await which('systemd-run', ['--version'])
@@ -48,7 +48,7 @@ export async function startUpdate(ctx) {
         ? 'systemctl restart strix-halo-webui'
         : 'systemctl --user restart strix-halo-webui'
     throw failedDependency(
-      `systemd-run steht nicht zur Verfügung. Aktualisiere von Hand: cd webui && git pull && npm ci && npm run build && ${restart}`,
+      `systemd-run is not available. Update by hand: cd webui && git pull && npm ci && npm run build && ${restart}`,
     )
   }
 
@@ -61,7 +61,7 @@ export async function startUpdate(ctx) {
     {
       type: 'app-update',
       lane: 'app-update',
-      title: `Update auf ${status.commits[0]?.shortSha ?? 'neuen Stand'}`,
+      title: `Update to ${status.commits[0]?.shortSha ?? 'the latest commit'}`,
       meta: {
         logFile,
         from: null,
@@ -79,7 +79,7 @@ export async function startUpdate(ctx) {
 }
 
 async function runUpdate({ appendLog, setMessage, setProgress }, { logFile, status }) {
-  setMessage('Updater wird gestartet …')
+  setMessage('Starting the updater…')
   setProgress({ pct: null, done: null, total: null, rate: null, eta: null })
 
   const argv = [
@@ -101,12 +101,12 @@ async function runUpdate({ appendLog, setMessage, setProgress }, { logFile, stat
     throw new AppError(
       500,
       'update_failed',
-      `systemd-run schlug fehl: ${(result.stderr || result.stdout).trim().split('\n').slice(-1)[0]}`,
+      `systemd-run failed: ${(result.stderr || result.stdout).trim().split('\n').slice(-1)[0]}`,
     )
   }
 
-  appendLog('Updater läuft in einer eigenen systemd-Unit.')
-  setMessage('Update läuft. Der Dienst startet danach neu.')
+  appendLog('The updater runs in its own systemd unit.')
+  setMessage('Update running. The service restarts afterwards.')
 
   // Tail the log file until the updater finishes or restarts us out from under
   // this loop — whichever comes first.
@@ -146,9 +146,11 @@ async function tailUntilDone(logFile, appendLog, maxMs = 15 * 60_000) {
     for (const line of text.split('\n')) {
       if (line.trim()) appendLog(line)
     }
-    if (/^(Fertig:|FEHLGESCHLAGEN:|Nichts zu tun)/m.test(text)) return
+    // The German markers are those of a self-update.sh from before the
+    // English UI: updating from such a version runs the old script once.
+    if (/^(Done:|FAILED:|Nothing to do|Fertig:|FEHLGESCHLAGEN:|Nichts zu tun)/m.test(text)) return
   }
-  log.warn('Update-Log wurde nicht innerhalb des Zeitfensters abgeschlossen.')
+  log.warn('The update log was not completed within the time window.')
 }
 
 /** The most recent update log, so the UI can show what happened after a restart. */
@@ -169,8 +171,8 @@ export async function readUpdateLog() {
       file,
       at: fs.statSync(file).mtime.toISOString(),
       lines: text.split('\n').filter(Boolean),
-      succeeded: /^Fertig:/m.test(text),
-      failed: /^FEHLGESCHLAGEN:/m.test(text),
+      succeeded: /^(Done|Fertig):/m.test(text),
+      failed: /^(FAILED|FEHLGESCHLAGEN):/m.test(text),
     }
   } catch {
     return null
