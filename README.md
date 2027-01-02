@@ -46,42 +46,16 @@ Qwen3.8-Flash-Next, TheRock nightlies, PR builds) and lives only upstream — se
 its [README](https://github.com/kyuz0/amd-strix-halo-toolboxes#supported-toolboxes)
 and [DockerHub tags](https://hub.docker.com/r/kyuz0/amd-strix-halo-toolboxes/tags).
 
-This fork builds those two, `rocm-10.2` on AMD's newer ROCm release (not built upstream yet), and one of the experimental ones:
+This fork builds `vulkan-radv` and, instead of `rocm-10.0`, `rocm-10.2` on AMD's newer ROCm release (not built upstream yet):
 
 | Tag | Backend | Notes |
 | :--- | :--- | :--- |
 | `vulkan-radv` | Vulkan (Mesa RADV, Fedora 44) | Most compatible. The default here, and the right first choice. |
-| `rocm-10.0` | ROCm 10.0 (Fedora 44) | Current ROCm Core SDK build for gfx1151. |
-| `rocm-10.2` | ROCm 10.2 (Fedora 44) | The same build on ROCm Core SDK 10.2 (HIP 7.17: faster large host-to-device copies and system-memory AQL rings on APUs). Fork-only: upstream still builds 10.0, so compare a few real prompts at `temp 0` against `rocm-10.0` before relying on it. Replaces `rocm-10.1`, which is no longer built. |
-| `rocm-10.0-strix-llama` | ROCm 10.0 + custom ROCr/HIP (Experimental) | [`halo-box/strix-llama.cpp`](https://github.com/halo-box/strix-llama.cpp) on a retained-PM4 runtime built from [`pwilkin/rocm-systems:ilintar-experiments`](https://github.com/pwilkin/rocm-systems/tree/ilintar-experiments). Upstream measured 1207 t/s prompt processing and 43.9 t/s decode on Qwen3.8-Flash-Next Q4_K_XL with its MTP head. Rebuilt when either source branch moves (40–60 minutes); see [below](#the-strix-llama-image). |
+| `rocm-10.2` | ROCm 10.2 (Fedora 44) | Upstream's `rocm-10.0` build on ROCm Core SDK 10.2 (HIP 7.17: faster large host-to-device copies and system-memory AQL rings on APUs). Fork-only: compare a few real prompts at `temp 0` against `vulkan-radv` before relying on it. |
 
-#### The strix-llama image
-
-Nothing in it is pinned: every build takes the heads of both branches, and
-`/opt/strix/versions.txt` inside the image records which revisions went in.
-It does not follow llama.cpp master either, so it is not in the `all` set that
-the llama.cpp poller builds. Its own poller, `poll-strix-llama.yaml`, checks
-both branches once a day and builds only when one of them has moved. To
-force a build, run *Build & Publish* with `backends=rocm-10.0-strix-llama`.
-
-Its llama-server knows `--lazy-mode on-direct`, which reads Qwen3.8-Flash-Next's
-28.8 GB per-layer embedding table with `pread()` instead of keeping it resident.
-The web interface and `run-llama-server.sh` detect that from `llama-server --help`
-and start it with `-fa on --load-mode none --lazy-mode on-direct`; set extra
-arguments by hand and that detection is skipped, so include all three then.
-Vision (`--mmproj`) and `draft-mtp` with the MTP head work as with the other
-images. Upstream's measured command adds more, which fits in the extra arguments
-if you want to reproduce it:
-`-b 16384 -ub 16384 --parallel 1 --spec-draft-device ROCm0 --spec-draft-ngl all --mmproj-device ROCm0`.
-
-Two warnings from upstream. Never set `GGML_CUDA_ENABLE_UNIFIED_MEMORY` — with
-retained PM4 it corrupts output (garbage tokens, `init: invalid token` with the
-MTP draft). And a fork of ROCm is a fork of ROCm: compare a few real prompts at
-`temp 0` against `vulkan-radv` before relying on it.
-
-`vulkan-amdvlk`, `rocm-6.4.4` and `rocm-7.14` are no longer built. Upstream retired all
-three, and maintaining them alone was not worth the CI time; the images already on Docker
-Hub keep working, they just stop receiving new llama.cpp builds.
+`rocm-10.0`, `rocm-10.0-strix-llama`, `rocm-10.1`, `vulkan-amdvlk`, `rocm-6.4.4` and
+`rocm-7.14` are no longer built here; maintaining them was not worth the CI time. The
+images already on Docker Hub keep working, they just stop receiving new builds.
 
 > Upstream's support is the reason this fork exists at all. If the toolboxes are
 > useful to you, consider [buying kyuz0 a coffee](https://buymeacoffee.com/dcapitella).
@@ -93,7 +67,7 @@ Hub keep working, they just stop receiving new llama.cpp builds.
 | Part | What it is |
 | :--- | :--- |
 | `toolboxes_llama_server/` | The same backends, rebuilt with `llama-server` as the container command instead of an interactive shell. Model, port, context size, GPU layers, threads and API key come from environment variables; the server listens on **11434** inside the container. All of them keep RDMA support for llama.cpp RPC. |
-| Published images | [`docker.io/st3v0rr/amd-strix-halo-toolboxes`](https://hub.docker.com/r/st3v0rr/amd-strix-halo-toolboxes/tags) — this fork's own builds. CI polls llama.cpp once a day and rebuilds `vulkan-radv`, `rocm-10.0` and `rocm-10.2` on a new commit; a push to `main` that changes `toolboxes_llama_server/` builds the images it touches (a shared file, all of them). Each build pushes both a moving tag (`vulkan-radv`) and an immutable one (`vulkan-radv_20260815T101500`). |
+| Published images | [`docker.io/st3v0rr/amd-strix-halo-toolboxes`](https://hub.docker.com/r/st3v0rr/amd-strix-halo-toolboxes/tags) — this fork's own builds. CI polls llama.cpp once a day and rebuilds `vulkan-radv` and `rocm-10.2` on a new commit; a push to `main` that changes `toolboxes_llama_server/` builds the images it touches (a shared file, all of them). Each build pushes both a moving tag (`vulkan-radv`) and an immutable one (`vulkan-radv_20260815T101500`). |
 | `run-llama-server.sh` | Starts one such container with podman: devices, groups, port mapping, model mount and restart policy in a single command. Documented in [RUN_LLAMA_SERVER.md](RUN_LLAMA_SERVER.md). |
 | `toolboxes_media_api/` | Image and video generation and speech-to-text as an authenticated API: Qwen-Image-2512 (text → image), Qwen-Image-Edit-2511 (edit), Qwen-Image-2.1 (text → image and edit, with transparency) and MiniMax-H3 (text/image/start-end/reference → video with audio) on diffusers, Whisper large-v3-turbo and Qwen3-ASR (audio → transcript with timestamps and optionally speakers via Nemotron-3-Diarization, JSON/SRT/VTT/text) on transformers, with a browser playground, a single-GPU job queue and lazy model loading. Its model tree is `~/media-api-models` by default, beside `~/media-api-data` for outputs and job state. Port **8000**, fails closed without `MEDIA_API_KEY`. Published as `:media-api`; see [its README](toolboxes_media_api/README.md). |
 | `toolboxes_loom/` | AMD's [Loom](https://github.com/ROCm/hrx-system) serving stack as a server container: a Loom package (model-specific GPU programs plus a GGUF) behind an OpenAI-style API with an API key, on port **11434** like `llama-server`. `loom-serve` has no authentication, so it listens only inside the container and a pinned Caddy checks the key and passes on nothing but chat, completions and the model list. For Qwen4-35B-A3B it measured about 35 % faster decoding, roughly three times faster prompt processing and 1.6 to 2 times the throughput with several requests compared with the best `llama.cpp` setup with the same GGUF. Fails closed without a key. Published as `:loom`; see [its README](toolboxes_loom/README.md). The web interface runs it as a second engine next to llama.cpp. |
@@ -105,7 +79,7 @@ Hub keep working, they just stop receiving new llama.cpp builds.
 | :--- | :--- | :--- |
 | Container starts | an interactive shell | `llama-server` |
 | Made for | experimenting, benchmarking, `llama-cli`, building | leaving a server running on the network |
-| Backends | two stable + many experimental | two stable + `rocm-10.0-strix-llama` |
+| Backends | two stable + many experimental | `vulkan-radv` + `rocm-10.2` |
 | Used by | `toolbox enter`, upstream's `refresh-toolboxes.sh` | the web interface, or `run-llama-server.sh` |
 
 They coexist happily on one machine — different image names, different
@@ -236,7 +210,7 @@ it crashes and slows to a crawl. The spelling of those flags changed in llama.cp
 older builds want `-fa 1 --no-mmap`, newer ones `-fa on --load-mode none`, and
 each rejects or warns about the other. `run-llama-server.sh` and the web interface
 both probe the image's `--help` output and pick the right pair, adding
-`--lazy-mode on-direct` where the build offers it (`rocm-10.0-strix-llama`);
+`--lazy-mode on-direct` where the build offers it (none of this fork's images today);
 `--extra-args` overrides the detection entirely.
 
 ---
@@ -250,7 +224,7 @@ both probe the image's `--help` output and pick the right pair, adding
 | `toolboxes_loom/` | fork | the Loom image: Dockerfile, Caddy auth proxy, entrypoint |
 | `webui/` | fork | the management interface (Express + React, systemd service) |
 | `run-llama-server.sh` | fork | starts one server from the command line, and is the reference `npm run test:parity` checks the web interface against |
-| `.github/workflows/` | fork-adjusted | polls llama.cpp and the strix-llama sources, builds and prunes this fork's images |
+| `.github/workflows/` | fork-adjusted | polls llama.cpp and hrx-loom, builds and prunes this fork's images |
 
 ### Merging upstream
 
@@ -272,6 +246,12 @@ git rm -rqf --ignore-unmatch benchmark docs scripts systemd toolboxes
 upstream's *interactive* toolboxes into the server directory — where the web
 interface would then offer them as backends it cannot build. With it, the last
 sync left three genuine conflicts instead of twenty-two.
+
+`Dockerfile.rocm-10.2` has no upstream file that merges into it: it is
+upstream's `toolboxes/Dockerfile.rocm-10.0` with the ROCm version changed, and
+this fork no longer carries its own `rocm-10.0`. After a merge, check
+`git diff <old>..upstream/main -- toolboxes/Dockerfile.rocm-10.0` and carry
+what changed over by hand.
 
 ---
 

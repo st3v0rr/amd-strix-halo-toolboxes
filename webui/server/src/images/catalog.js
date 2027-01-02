@@ -20,9 +20,7 @@ const SOURCES = [
 /** Hard fallback if the repo layout is ever unreadable (e.g. tarball install). */
 const FALLBACK_TAGS = [
   { tag: 'vulkan-radv', kind: 'llama' },
-  { tag: 'rocm-10.0', kind: 'llama' },
   { tag: 'rocm-10.2', kind: 'llama' },
-  { tag: 'rocm-10.0-strix-llama', kind: 'llama' },
   { tag: 'media-api', kind: 'media' },
   { tag: 'loom', kind: 'loom' },
 ]
@@ -30,10 +28,7 @@ const FALLBACK_TAGS = [
 /** What each image does, in one style: stack and base, then its job. */
 const DESCRIPTIONS = {
   'vulkan-radv': 'llama-server mit Vulkan (Mesa RADV) für gfx1151 (Fedora 44). LLM-Inferenz per OpenAI-kompatibler API.',
-  'rocm-10.0': 'llama-server mit ROCm 10.0 für gfx1151 (Fedora 44). LLM-Inferenz per OpenAI-kompatibler API.',
   'rocm-10.2': 'llama-server mit ROCm 10.2 für gfx1151 (Fedora 44). LLM-Inferenz per OpenAI-kompatibler API.',
-  'rocm-10.0-strix-llama':
-    'strix-llama.cpp mit eigener ROCm-Runtime für gfx1151 (Fedora 44). LLM-Inferenz per OpenAI-kompatibler API, experimentell.',
   'media-api':
     'Media API mit diffusers und ROCm-Torch für gfx1151 (Fedora 44). Bild- und Videogenerierung per API.',
   loom: 'AMDs Loom (hrx-loom) mit modellspezifischen GPU-Programmen, hinter einem Caddy mit API-Key (Fedora 44). LLM-Inferenz per OpenAI-kompatibler API aus Loom-Paketen.',

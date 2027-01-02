@@ -69,15 +69,15 @@ Beispiele:
 
   ROCm 10.0 (aktuellstes stabiles ROCm):
     $(basename "$0") \\
-      --image docker.io/st3v0rr/amd-strix-halo-toolboxes:rocm-10.0 \\
-      --name llama-rocm-10.0 \\
+      --image docker.io/st3v0rr/amd-strix-halo-toolboxes:rocm-10.2 \\
+      --name llama-rocm-10.2 \\
       --model Qwen3.6-35B-A3B-GGUF/UD-Q4_K_XL/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf \\
       --api-key example-key
 
   Zweiter Server parallel auf anderem Port:
     $(basename "$0") \\
-      --image docker.io/st3v0rr/amd-strix-halo-toolboxes:rocm-10.0 \\
-      --name llama-rocm-10.0-second \\
+      --image docker.io/st3v0rr/amd-strix-halo-toolboxes:rocm-10.2 \\
+      --name llama-rocm-10.2-second \\
       --port 11435 \\
       --model Qwen3.6-27B-GGUF/Q8_0/Qwen3.6-27B-Q8_0.gguf \\
       --api-key example-key

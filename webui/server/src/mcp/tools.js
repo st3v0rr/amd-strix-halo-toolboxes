@@ -757,7 +757,7 @@ export const tools = [
   {
     name: 'list_images',
     title: 'Images auflisten',
-    description: 'Verfügbare Container-Images (llama-server-Backends wie vulkan-radv, rocm-10.0 und die Media API): lokal vorhanden oder nicht, Update verfügbar, erkannte Argumente.',
+    description: 'Verfügbare Container-Images (llama-server-Backends wie vulkan-radv, rocm-10.2 und die Media API): lokal vorhanden oder nicht, Update verfügbar, erkannte Argumente.',
     inputSchema: obj(),
     annotations: READ,
     run: (_args, api) => api('GET', '/images'),

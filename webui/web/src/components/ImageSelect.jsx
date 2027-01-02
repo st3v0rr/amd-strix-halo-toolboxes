@@ -5,7 +5,7 @@ import { IMAGE_REPO } from '../../../shared/constants.js'
 
 /** Shown until the catalog has loaded, or if it cannot be loaded at all. */
 const FALLBACK_TAGS = {
-  llama: ['vulkan-radv', 'rocm-10.0', 'rocm-10.2', 'rocm-10.0-strix-llama'],
+  llama: ['vulkan-radv', 'rocm-10.2'],
   loom: ['loom'],
 }
 const fallback = (kind) => (FALLBACK_TAGS[kind] ?? []).map((tag) => ({ tag, ref: `${IMAGE_REPO}:${tag}` }))

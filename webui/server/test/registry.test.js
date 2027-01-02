@@ -38,9 +38,13 @@ test('the catalog is derived from the Dockerfile directories', () => {
   const tags = knownTags()
   const names = tags.map((t) => t.tag)
   // The llama-server backends this repository builds …
-  for (const expected of ['vulkan-radv', 'rocm-10.0', 'rocm-10.0-strix-llama']) {
+  for (const expected of ['vulkan-radv', 'rocm-10.2']) {
     assert.ok(names.includes(expected), `expected tag ${expected} in ${names.join(', ')}`)
     assert.equal(tags.find((t) => t.tag === expected).kind, 'llama')
+  }
+  // … and not the ones it no longer builds.
+  for (const gone of ['rocm-10.0', 'rocm-10.0-strix-llama']) {
+    assert.equal(names.includes(gone), false, `${gone} is no longer built`)
   }
   // … and the media API, which lives in its own directory. Without it the
   // images page cannot pull, re-pull or remove that image at all.

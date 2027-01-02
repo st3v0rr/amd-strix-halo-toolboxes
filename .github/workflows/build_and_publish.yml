@@ -1,13 +1,13 @@
 name: Build & Publish AMD Strix Halo Toolboxes
 
 # Three ways in:
-# - poll-llama-cpp.yaml / poll-strix-llama.yaml dispatch it when their sources
-#   move (once a day, see there);
+# - poll-llama-cpp.yaml dispatches it when llama.cpp master moves (once a day,
+#   see there);
 # - by hand, naming the backends;
 # - a push to main that touches toolboxes_llama_server/. That builds only what
 #   the push changed: a Dockerfile.<tag> builds <tag>, any other file there
-#   (patches, the VRAM estimator) is in every image and builds all of them,
-#   rocm-10.0-strix-llama included. A push that touches only this workflow
+#   (patches, the VRAM estimator) is in every image and builds all of them.
+#   A push that touches only this workflow
 #   builds nothing; start it by hand to try a change here.
 #
 # Runners are limited, so two builds of one backend never run side by side:
@@ -22,11 +22,8 @@ on:
     inputs:
       backends:
         description: >
-          Comma-separated backends to build (e.g. "rocm-10.0", "vulkan-radv").
-          Use "all" to build the set that follows llama.cpp master.
-          rocm-10.0-strix-llama is not in it: poll-strix-llama.yaml builds it when
-          its own sources move. Name it here to force a build (40-60 min).
-          Only backends with a Dockerfile in toolboxes_llama_server/ can be built.
+          Comma-separated backends to build (e.g. "rocm-10.2", "vulkan-radv").
+          Use "all" to build every backend. Only backends with a Dockerfile in toolboxes_llama_server/ can be built.
         required: false
         default: all
       source_state_name:
@@ -100,7 +97,7 @@ jobs:
                      if [[ -f "$DIR/Dockerfile.$b" ]]; then echo "$b"; fi
                    done | sort -u | jq -R . | jq -sc .)
           elif [[ "$IN" == "all" || -z "$IN" ]]; then
-            JSON='["rocm-10.0","rocm-10.2","vulkan-radv"]'
+            JSON='["rocm-10.2","vulkan-radv"]'
           else
             # Remove spaces and build JSON array from comma list
             IN_CLEAN=$(echo "$IN" | tr -d '[:space:]')

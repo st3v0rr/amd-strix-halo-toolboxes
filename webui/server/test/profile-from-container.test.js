@@ -29,7 +29,7 @@ test('a trailing --api-key without a value does not read past the end', () => {
 const SERVER = {
   name: 'flash-next',
   role: 'server',
-  image: 'docker.io/st3v0rr/amd-strix-halo-toolboxes:rocm-10.0',
+  image: 'docker.io/st3v0rr/amd-strix-halo-toolboxes:rocm-10.2',
   modelPath: 'Qwen3.8-Flash-Next-GGUF/UD-Q4_K_XL/m.gguf',
   mmprojPath: 'Qwen3.8-Flash-Next-GGUF/mmproj-F16.gguf',
   specType: 'draft-mtp',
@@ -47,7 +47,7 @@ const SERVER = {
 test('every setting a container carries reaches the profile', () => {
   assert.deepEqual(profileFromContainer(SERVER), {
     name: 'flash-next',
-    image: 'docker.io/st3v0rr/amd-strix-halo-toolboxes:rocm-10.0',
+    image: 'docker.io/st3v0rr/amd-strix-halo-toolboxes:rocm-10.2',
     modelPath: 'Qwen3.8-Flash-Next-GGUF/UD-Q4_K_XL/m.gguf',
     mmprojPath: 'Qwen3.8-Flash-Next-GGUF/mmproj-F16.gguf',
     specType: 'draft-mtp',

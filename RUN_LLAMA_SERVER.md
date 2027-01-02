@@ -7,15 +7,12 @@ This guide shows how to pull and run the AMD Strix Halo Llama Server Docker imag
 | Image | Description |
 |-------|-------------|
 | `vulkan-radv` | Vulkan backend with RADV driver (Mesa, Fedora 44). Most stable and compatible — recommended for most models. |
-| `rocm-10.0` | ROCm 10.0 backend (Fedora 44). Current stable ROCm Core SDK build. |
 | `rocm-10.2` | ROCm 10.2 backend (Fedora 44). Same build on the newer ROCm Core SDK; built only by this fork. |
-| `rocm-10.0-strix-llama` | Experimental: `halo-box/strix-llama.cpp` on a custom retained-PM4 ROCr/HIP runtime. Upstream reports it as the fastest stack for Qwen3.8-Flash-Next. Rebuilt when its engine or runtime branch moves. |
 
-Apart from `rocm-10.2`, these mirror the stable backends of the upstream project
+`vulkan-radv` mirrors the upstream project
 [`kyuz0/amd-strix-halo-toolboxes`](https://github.com/kyuz0/amd-strix-halo-toolboxes),
-plus its experimental `rocm-10.0-strix-llama`, with `llama-server` as the
-container entrypoint instead of a shell. For that one, see
-[the README](README.md#the-strix-llama-image).
+and `rocm-10.2` is upstream's `rocm-10.0` on the newer ROCm, both with
+`llama-server` as the container entrypoint instead of a shell.
 
 > **This is the manual path.** [`webui/`](webui/README.md) does everything on
 > this page — pulling images, downloading models, starting and stopping servers,
@@ -28,21 +25,21 @@ container entrypoint instead of a shell. For that one, see
 > diffs its arguments against the ones the web interface builds. It is the
 > independent reference that keeps the two honest.
 
-> The retired tags `rocm-7.14`, `rocm-7.1.1`, `rocm-7.2`, `rocm7-nightlies`, `rocm-6.4.4` and
+> The retired tags `rocm-10.0`, `rocm-10.0-strix-llama`, `rocm-10.1`, `rocm-7.14`, `rocm-7.1.1`, `rocm-7.2`, `rocm7-nightlies`, `rocm-6.4.4` and
 > `vulkan-amdvlk` are no longer built. Existing images stay on Docker Hub but
-> receive no new llama.cpp builds — use `rocm-10.0` or `vulkan-radv` instead.
+> receive no new llama.cpp builds — use `rocm-10.2` or `vulkan-radv` instead.
 
 ## Pulling Images
 
 Pull a specific image:
 ```bash
-docker pull docker.io/st3v0rr/amd-strix-halo-toolboxes:rocm-10.0
+docker pull docker.io/st3v0rr/amd-strix-halo-toolboxes:rocm-10.2
 ```
 
 Pull all images:
 ```bash
 docker pull docker.io/st3v0rr/amd-strix-halo-toolboxes:vulkan-radv
-docker pull docker.io/st3v0rr/amd-strix-halo-toolboxes:rocm-10.0
+docker pull docker.io/st3v0rr/amd-strix-halo-toolboxes:rocm-10.2
 ```
 
 ## Running Images
@@ -74,7 +71,7 @@ docker run -it --rm \
 
 ### ROCm Backends
 
-**rocm-10.0:**
+**rocm-10.2:**
 ```bash
 docker run -it --rm \
   --device /dev/dri \
@@ -83,12 +80,8 @@ docker run -it --rm \
   --group-add render \
   --security-opt seccomp=unconfined \
   -p 11434:11434 \
-  docker.io/st3v0rr/amd-strix-halo-toolboxes:rocm-10.0
+  docker.io/st3v0rr/amd-strix-halo-toolboxes:rocm-10.2
 ```
-
-**rocm-10.0-strix-llama** runs the same way, with the image name swapped. Via
-`run-llama-server.sh` it additionally gets `--lazy-mode on-direct`, detected from
-the image.
 
 ## Looking inside an image
 
@@ -101,7 +94,7 @@ podman run --rm -it \
   --device /dev/dri --device /dev/kfd \
   --group-add video --group-add render \
   --security-opt seccomp=unconfined \
-  docker.io/st3v0rr/amd-strix-halo-toolboxes:rocm-10.0 bash
+  docker.io/st3v0rr/amd-strix-halo-toolboxes:rocm-10.2 bash
 ```
 
 `llama-cli`, `llama-bench` and `gguf-vram-estimator.py` are all on the PATH in
@@ -121,7 +114,7 @@ docker run -it --rm \
   -p 11434:11434 \
   -v /path/to/models:/workspace/models \
   -e MODEL_PATH=/workspace/models/my-model.gguf \
-  docker.io/st3v0rr/amd-strix-halo-toolboxes:rocm-10.0
+  docker.io/st3v0rr/amd-strix-halo-toolboxes:rocm-10.2
 ```
 
 ## Vision Models
@@ -201,7 +194,7 @@ docker run -it --rm \
   -e GPU_LAYERS=99 \
   -e THREADS=8 \
   -e API_KEY=my-secret-key \
-  docker.io/st3v0rr/amd-strix-halo-toolboxes:rocm-10.0
+  docker.io/st3v0rr/amd-strix-halo-toolboxes:rocm-10.2
 ```
 
 ## VRAM Estimation
@@ -216,7 +209,7 @@ docker run -it --rm \
   --group-add render \
   --security-opt seccomp=unconfined \
   -v /path/to/models:/workspace/models \
-  docker.io/st3v0rr/amd-strix-halo-toolboxes:rocm-10.0 \
+  docker.io/st3v0rr/amd-strix-halo-toolboxes:rocm-10.2 \
   gguf-vram-estimator.py /workspace/models/model.gguf
 ```
 
