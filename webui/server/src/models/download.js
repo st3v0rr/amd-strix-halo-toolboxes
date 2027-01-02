@@ -1,18 +1,14 @@
-import fsp from 'node:fs/promises'
-import path from 'node:path'
-
 import { JOB_FINISHED_STATUS } from '../../../shared/constants.js'
 import { AppError, badRequest, conflict, failedDependency } from '../lib/errors.js'
 import { stream, which } from '../lib/exec.js'
 import { log } from '../lib/log.js'
+import { TransferMeter, hfFileBytes, hfFilesBytes, netReader } from '../lib/transfer.js'
 import { listGgufFiles } from './hfapi.js'
 import { HfProgress } from './hfprogress.js'
 import { safeResolve } from './paths.js'
 import { diskUsage, invalidateModelCache } from './scan.js'
 
 const POLL_MS = 1000
-/** Smoothing factor for the download rate; ~10 s of history at 1 Hz. */
-const EWMA_ALPHA = 0.2
 
 /**
  * Turn the user's file selection into `--include` patterns.
@@ -58,85 +54,29 @@ export function buildIncludes(paths, allPaths = null) {
   return includes
 }
 
-/** Sum of finished files plus in-flight partials under `dir`. */
-async function bytesOnDisk(dir) {
-  let total = 0
-  async function walk(current, depth) {
-    if (depth > 8) return
-    let entries
-    try {
-      entries = await fsp.readdir(current, { withFileTypes: true })
-    } catch {
-      return
-    }
-    for (const entry of entries) {
-      const abs = path.join(current, entry.name)
-      if (entry.isDirectory()) {
-        await walk(abs, depth + 1)
-        continue
-      }
-      if (!/\.gguf(\.incomplete|\.part)?$/i.test(entry.name) && !entry.name.endsWith('.incomplete')) {
-        continue
-      }
-      try {
-        total += (await fsp.stat(abs)).size
-      } catch {
-        /* vanished mid-poll */
-      }
-    }
-  }
-  await walk(dir, 0)
-  return total
-}
-
 /**
- * Bytes of the selected files that are already there from an earlier attempt.
- *
- * Three places have to be looked at: the finished file at its final path, and
- * the partial one, which current `huggingface_hub` parks under
- * `.cache/huggingface/download/<path>.incomplete` while older versions put it
- * next to the target. Only the selected paths are counted — other quants
- * sitting in the same repository folder are none of this download's business.
+ * Bytes of the selected files that are already there from an earlier attempt:
+ * finished files and partials, wherever the hub version in use parks them
+ * (see lib/transfer.js). Only the selected paths count — other quants in the
+ * same folder are none of this download's business.
  *
  * @param {string} targetDir
  * @param {{path: string, size: number}[]} selected
  */
-export async function resumableBytes(targetDir, selected) {
-  let total = 0
-  for (const file of selected) {
-    const candidates = [
-      path.join(targetDir, file.path),
-      path.join(targetDir, '.cache', 'huggingface', 'download', `${file.path}.incomplete`),
-      path.join(targetDir, `${file.path}.incomplete`),
-    ]
-    for (const abs of candidates) {
-      try {
-        const { size } = await fsp.stat(abs)
-        total += Math.min(size, file.size)
-        break
-      } catch {
-        /* not there yet */
-      }
-    }
-  }
-  return total
+export function resumableBytes(targetDir, selected) {
+  return hfFilesBytes(targetDir, selected)
 }
 
 /**
  * Start a model download as a job.
  *
  * The total is fetched from the HF API up front, so it is exact from the first
- * tick. Progress against it comes from two sources, whichever is further along:
- *
- *  - bytes on disk in the target directory — precise and independent of the
- *    CLI's output format, but stuck at zero when Xet storage is in play,
- *    because chunks land in a cache elsewhere and the file only materialises
- *    at the end;
- *  - the CLI's own tqdm percentages (see hfprogress.js), which cover exactly
- *    that case.
- *
- * Relying on the first alone is what made a 6 GB Xet download show no progress
- * at all and then jump straight to done.
+ * tick. Progress against it is measured on disk for exactly the selected files
+ * (lib/transfer.js: finished files, partials under the names current hub
+ * versions use, allocated blocks rather than the sparse size Xet reserves),
+ * and the network receive rate tells whether the download is alive while Xet
+ * collects data without writing. The CLI's own tqdm output (hfprogress.js) is
+ * read too, for hub versions that still print per-file bars.
  */
 export async function startDownload(ctx, { repo, revision = 'main', include, targetSubdir }) {
   const hf = await which('hf', ['--version'])
@@ -210,13 +150,16 @@ export async function startDownload(ctx, { repo, revision = 'main', include, tar
 /**
  * One `hf download` of the given files into targetDir, reporting into a job.
  * Also the large-file step of a Loom package fetch (loom/fetch.js), which is
- * why it is exported.
+ * why it is exported; `offset`, `grandTotal` and `step` place it inside that
+ * larger job, so its bar runs through several downloads instead of restarting.
  */
 export function runDownload(ctx, { setProgress, appendLog, setMessage, onCancel, signal }, params) {
-  const { repo, revision, includes, targetDir, totalBytes, selected } = params
+  const { repo, revision, includes, targetDir, totalBytes, selected, offset = 0, grandTotal = null, step = null } = params
 
-  // Two independent progress sources; see hfprogress.js for why.
   const cliProgress = new HfProgress(selected)
+  const meter = new TransferMeter({ total: totalBytes, offset, grandTotal, netScope: 'box', step, netProgress: true })
+  const readNet = netReader()
+  meter.files = { done: 0, total: selected.length }
 
   return new Promise((resolve, reject) => {
     const argv = ['download', repo, '--revision', revision, '--local-dir', targetDir]
@@ -233,6 +176,7 @@ export function runDownload(ctx, { setProgress, appendLog, setMessage, onCancel,
       env.HF_XET_HIGH_PERFORMANCE = '1'
     }
 
+    let ended = false
     appendLog(`hf download ${repo} → ${targetDir}`)
     setMessage('Download läuft …')
 
@@ -247,6 +191,7 @@ export function runDownload(ctx, { setProgress, appendLog, setMessage, onCancel,
         if (line.trim()) appendLog(line)
       },
       onExit: (code, sig) => {
+        ended = true
         clearInterval(timer)
         if (signal.aborted) {
           // Partials are left on disk on purpose: rerunning the same command
@@ -257,7 +202,9 @@ export function runDownload(ctx, { setProgress, appendLog, setMessage, onCancel,
         }
         if (code === 0) {
           invalidateModelCache()
-          setProgress({ pct: 100, done: totalBytes, total: totalBytes, rate: null, eta: 0 })
+          meter.files = { done: selected.length, total: selected.length }
+          meter.sample({ done: totalBytes })
+          setProgress({ ...meter.snapshot(), rate: null, eta: 0 })
           appendLog(
             cliProgress.xet
               ? 'Download abgeschlossen (Xet-Storage: Teile kamen aus dem lokalen Cache).'
@@ -277,6 +224,7 @@ export function runDownload(ctx, { setProgress, appendLog, setMessage, onCancel,
     })
 
     child.on('error', (err) => {
+      ended = true
       clearInterval(timer)
       reject(new AppError(500, 'download_failed', `hf konnte nicht gestartet werden: ${err.message}`))
     })
@@ -291,38 +239,32 @@ export function runDownload(ctx, { setProgress, appendLog, setMessage, onCancel,
       }
     })
 
-    let lastBytes = 0
-    let lastAt = Date.now()
-    let rate = null
-
-    let maxDone = 0
-    const timer = setInterval(async () => {
-      // Bytes on disk are precise but stay at zero under Xet; the CLI's own
-      // reporting covers that case. Whichever is further along is the truth,
-      // and the figure never moves backwards.
-      const measured = Math.max(await bytesOnDisk(targetDir), cliProgress.doneBytes)
-      maxDone = Math.max(maxDone, measured)
-      const done = maxDone
-      const now = Date.now()
-      const elapsed = (now - lastAt) / 1000
-      if (elapsed > 0 && done >= lastBytes) {
-        const sample = (done - lastBytes) / elapsed
-        rate = rate === null ? sample : rate * (1 - EWMA_ALPHA) + sample * EWMA_ALPHA
+    // One sample a second; a slow disk walk must not pile up behind itself.
+    let sampling = false
+    const tick = async () => {
+      if (sampling) return
+      sampling = true
+      try {
+        let onDisk = 0
+        let complete = 0
+        for (const file of selected) {
+          const bytes = await hfFileBytes(targetDir, file.path, file.size ?? 0)
+          onDisk += bytes
+          if (file.size && bytes >= file.size) complete += 1
+        }
+        meter.files = { done: complete, total: selected.length }
+        // Whichever source is further along; the meter never moves backwards.
+        meter.sample({ done: Math.max(onDisk, cliProgress.doneBytes), net: await readNet() })
+        if (!signal.aborted && !ended) setProgress(meter.snapshot())
+      } catch (err) {
+        log.debug(`Download-Fortschritt nicht messbar: ${err.message}`)
+      } finally {
+        sampling = false
       }
-      lastBytes = done
-      lastAt = now
-
-      const pct = totalBytes > 0 ? Math.min(100, Math.round((done / totalBytes) * 100)) : null
-      const remaining = Math.max(0, totalBytes - done)
-      setProgress({
-        pct,
-        done,
-        total: totalBytes,
-        rate: rate && rate > 0 ? Math.round(rate) : null,
-        eta: rate && rate > 0 ? Math.round(remaining / rate) : null,
-      })
-    }, POLL_MS)
+    }
+    const timer = setInterval(tick, POLL_MS)
     timer.unref?.()
+    tick()
   })
 }
 

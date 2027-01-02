@@ -4,13 +4,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { JOB_FINISHED_STATUS } from '../../../shared/constants.js'
 import { del, get } from '../api/client.js'
 import { useEventStream } from '../api/sse.js'
-import { formatBytes, formatDuration } from './format.js'
+import { TransferProgress } from './TransferProgress.jsx'
 
 /**
  * Live view of a single job: progress bar, rate, ETA, and the raw output
- * behind a disclosure.
+ * behind a disclosure. `showProgress={false}` where the bar is already on
+ * screen (the download table's detail row).
  */
-export function JobProgress({ jobId, onFinished }) {
+export function JobProgress({ jobId, onFinished, showProgress = true }) {
   const queryClient = useQueryClient()
   const [progress, setProgress] = useState(null)
   const [status, setStatus] = useState(null)
@@ -43,7 +44,6 @@ export function JobProgress({ jobId, onFinished }) {
   if (!job) return <div className="small muted">Job wird geladen …</div>
 
   const finished = JOB_FINISHED_STATUS.includes(job.status)
-  const pct = p?.pct
 
   return (
     <div className="stack-sm">
@@ -64,23 +64,7 @@ export function JobProgress({ jobId, onFinished }) {
         </span>
       </div>
 
-      {!finished ? (
-        <div className={`progress${pct == null ? ' progress-indeterminate' : ''}`}>
-          <div style={{ width: `${pct ?? 100}%` }} />
-        </div>
-      ) : null}
-
-      <div className="row-between small faint">
-        <span>
-          {p?.done != null && p?.total != null
-            ? `${formatBytes(p.done)} / ${formatBytes(p.total)}${pct != null ? ` (${pct} %)` : ''}`
-            : (job.message ?? '')}
-        </span>
-        <span>
-          {p?.rate ? `${formatBytes(p.rate)}/s` : ''}
-          {p?.eta ? ` · noch ${formatDuration(p.eta)}` : ''}
-        </span>
-      </div>
+      {!finished && showProgress ? <TransferProgress job={job} progress={p} /> : null}
 
       {job.error ? <div className="alert alert-danger small">{job.error}</div> : null}
 

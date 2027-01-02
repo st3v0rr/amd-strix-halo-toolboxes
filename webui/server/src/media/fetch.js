@@ -1,12 +1,15 @@
+import path from 'node:path'
+
 import { JOB_FINISHED_STATUS, MEDIA_CONTAINER_MODELS_DIR } from '../../../shared/constants.js'
 import { AppError, badRequest, conflict, failedDependency, notFound } from '../lib/errors.js'
 import { run } from '../lib/exec.js'
 import { log } from '../lib/log.js'
+import { TransferMeter, netReader, newestPartialBytes, treeBytes } from '../lib/transfer.js'
 import { MEDIA_FETCH_LABEL, buildMediaFetchArgv, mediaFetchContainer } from '../podman/argv.js'
-import { createVerified, imageId, removeContainer, streamVerifiedContainer } from '../podman/client.js'
+import { createVerified, imageId, inspectContainer, removeContainer, streamVerifiedContainer } from '../podman/client.js'
 import { assertMediaImageAllowed, ensureMediaDir, pinMediaDir, verifyMediaMounts } from './config.js'
 import { invalidateMediaInventory, mediaInventory } from './models.js'
-import { MediaFetchProgress, rateMeter } from './progress.js'
+import { MediaFetchProgress } from './progress.js'
 
 const POLL_MS = 1000
 /** How long a cancelled fetch gets to stop before its container is removed by force. */
@@ -171,8 +174,13 @@ async function removeOrphans() {
 
 function runMediaFetch(ctx, { job, setProgress, appendLog, setMessage, onCancel, signal }, params) {
   const progress = new MediaFetchProgress()
-  const meter = rateMeter()
+  const meter = new TransferMeter({ netScope: 'container', netProgress: true })
   const name = mediaFetchContainer(job.id)
+  /** Host path of the model tree once pinned, for measuring on disk. */
+  let hostModelsDir = null
+  let readNet = null
+  /** Bytes already complete in a directory entry when its fetch began. */
+  const baselines = new Map()
   let child = null
   let killTimer = null
 
@@ -192,10 +200,50 @@ function runMediaFetch(ctx, { job, setProgress, appendLog, setMessage, onCancel,
     let timer = null
     let settled = false
 
-    const tick = () => {
-      const snap = progress.snapshot()
-      setProgress({ ...snap, ...meter(snap.done, snap.total) })
+    let sampling = false
+    const tick = async () => {
+      if (sampling || settled) return
+      sampling = true
+      try {
+        await measureCurrent()
+        if (!readNet && child) {
+          const pid = (await inspectContainer(id))?.State?.Pid
+          if (Number.isInteger(pid) && pid > 0) readNet = netReader(pid)
+        }
+        const snap = progress.snapshot()
+        meter.total = snap.total
+        meter.files = snap.files
+        const current = progress.currentEntry()
+        meter.phase = current ? `${snap.files.done + 1}/${snap.files.total}: ${current.path}` : null
+        meter.sample({ done: snap.done, net: readNet ? await readNet() : null })
+        // With byte totals the meter's figure (disk, or received ahead of it);
+        // without, the plan's entry count is all there is.
+        const out = meter.snapshot()
+        if (!settled) setProgress(snap.total !== null ? out : { ...out, pct: snap.pct })
+      } catch (err) {
+        log.debug(`Media-Download-Fortschritt nicht messbar: ${err.message}`)
+      } finally {
+        sampling = false
+      }
     }
+
+    // The current entry's bytes on disk: a file lands as a huggingface_hub
+    // partial in the staging directory (the one written to last), a directory
+    // grows in place — minus what was complete in it before.
+    const measureCurrent = async () => {
+      const current = progress.currentEntry()
+      if (!current || !hostModelsDir) return
+      if (current.kind === 'dir') {
+        const target = path.join(hostModelsDir, current.path)
+        if (!baselines.has(current.path)) baselines.set(current.path, (await treeBytes(target)).complete)
+        const now = await treeBytes(target)
+        progress.setMeasured(Math.max(0, now.complete + now.partial - baselines.get(current.path)))
+      } else {
+        const stage = path.join(hostModelsDir, '.stage', '.cache', 'huggingface', 'download')
+        progress.setMeasured(await newestPartialBytes(stage, (current.startedAt ?? 0) - 5000))
+      }
+    }
+    let id = null
 
     const finish = (fn) => {
       if (settled) return
@@ -222,6 +270,7 @@ function runMediaFetch(ctx, { job, setProgress, appendLog, setMessage, onCancel,
         destination: MEDIA_CONTAINER_MODELS_DIR,
       }
       const modelsDir = pin.path
+      hostModelsDir = modelsDir
       const token = ctx.config.data.hfToken || ''
       const tokenFile = token ? ctx.mediaSecrets.writeFetchToken(job.id, token) : null
       const argv = buildMediaFetchArgv({
@@ -237,7 +286,7 @@ function runMediaFetch(ctx, { job, setProgress, appendLog, setMessage, onCancel,
       setMessage('Download startet …')
 
       const verify = (mounts) => verifyMediaMounts(mounts, [pin])
-      const id = await createVerified(argv, verify)
+      id = await createVerified(argv, verify)
       if (signal.aborted) {
         await removeContainer(id, { force: true })
         finish(() => resolve({ cancelled: true }))
@@ -274,7 +323,11 @@ function runMediaFetch(ctx, { job, setProgress, appendLog, setMessage, onCancel,
             return
           }
           if (code === 0 && progress.fetched) {
-            tick()
+            const snap = progress.snapshot()
+            meter.files = snap.files
+            meter.phase = null
+            meter.sample({ done: snap.done })
+            setProgress({ ...meter.snapshot(), pct: 100, rate: null, eta: 0 })
             setMessage('Alle Dateien geladen.')
             finish(() => resolve({ model: params.model, profile: params.profile, fetched: progress.fetched }))
             return

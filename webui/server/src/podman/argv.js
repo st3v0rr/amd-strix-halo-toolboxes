@@ -653,6 +653,57 @@ export function buildLoomPlanArgv({ image, repo, preset = '', tokenFile = null }
  * @param {string|null} [spec.tokenFile]
  * @param {boolean} [spec.noVerify] for a package made from another GGUF (loom/convert.js)
  */
+/** The Loom SDK's interpreter in the image; `loom-fetch` is a script of it. */
+export const LOOM_PYTHON = '/opt/loom/bin/python'
+
+/** Prefix of the machine-readable progress lines the wrapper below writes to stderr. */
+export const LOOM_PROGRESS_PREFIX = 'shx-progress '
+
+/**
+ * Runs loom-fetch with its own progress events as JSON lines on stderr.
+ *
+ * loom-fetch's console prints each phase at most every thirty seconds, with
+ * per-file percentages — from the outside a twenty-minute checksum pass looks
+ * frozen. Its progress events (`loom.model.fetch_progress.ProgressEvent`:
+ * phase, path, byte and file counts) are complete, so this subclasses the
+ * console printer, keeps its human lines for the log, and adds one JSON line
+ * per event, at most every half second per file and always for a finished
+ * file or a new file count. Everything that could fail is guarded: if the SDK
+ * internals change, loom-fetch runs exactly as before and the caller falls
+ * back to reading the console lines. An exception in a progress callback
+ * would fail the fetch, hence the blanket except inside it.
+ */
+export const LOOM_FETCH_PROGRESS_PY = [
+  'import json, sys, time',
+  'from loom.model import fetch_main as m',
+  'try:',
+  '    Base = m.ConsoleProgress',
+  '    class P(Base):',
+  '        def __call__(self, e):',
+  '            super().__call__(e)',
+  '            try:',
+  "                if e.phase == 'warning':",
+  '                    return',
+  "                seen = self.__dict__.setdefault('_shx', {})",
+  '                now = time.monotonic()',
+  '                key = (e.phase, e.path)',
+  '                last = seen.get(key)',
+  '                final = e.total_bytes is not None and e.completed_bytes == e.total_bytes',
+  '                files = (e.completed_files, e.total_files)',
+  "                if last and not final and files == last[1] and now - last[0] < 0.5:",
+  '                    return',
+  '                seen[key] = (now, files)',
+  "                doc = {k: getattr(e, k, None) for k in ('phase', 'path', 'completed_bytes', 'total_bytes', 'completed_files', 'total_files')}",
+  `                sys.stderr.write(${JSON.stringify(LOOM_PROGRESS_PREFIX)} + json.dumps(doc) + '\\n')`,
+  '                sys.stderr.flush()',
+  '            except Exception:',
+  '                pass',
+  '    m.ConsoleProgress = P',
+  'except Exception as err:',
+  "    sys.stderr.write('shx-progress-unavailable ' + repr(err) + '\\n')",
+  'sys.exit(m.main(sys.argv[1:]))',
+].join('\n')
+
 export function buildLoomFetchArgv(spec) {
   const { image, modelsDir, repo, preset = '', output, origins = {}, scratch, name, tokenFile = null, noVerify = false } = spec
   const argv = [
@@ -673,8 +724,10 @@ export function buildLoomFetchArgv(spec) {
     '-e',
     `HF_HOME=${CONTAINER_MODELS_DIR}/${scratch}/hf`,
     '--entrypoint',
-    'loom-fetch',
+    LOOM_PYTHON,
     image,
+    '-c',
+    LOOM_FETCH_PROGRESS_PY,
   )
   argv.push(`huggingface:${repo}${preset ? `:${preset}` : ''}`, `--output=${CONTAINER_MODELS_DIR}/${output}`)
   for (const [origin, dir] of Object.entries(origins)) argv.push(`--origin=${origin}=${CONTAINER_MODELS_DIR}/${dir}`)

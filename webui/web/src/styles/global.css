@@ -461,6 +461,36 @@ textarea:focus-visible,
 @media (prefers-reduced-motion: reduce) {
   .progress-indeterminate > div { animation: none; width: 100% !important; opacity: 0.5; }
 }
+.progress-stalled > div { background: var(--warn); }
+
+/* Whether a running transfer shows signs of life (TransferProgress). */
+.liveness {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.liveness-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+.liveness-active .liveness-dot {
+  background: var(--ok);
+  animation: liveness-pulse 1.6s ease-in-out infinite;
+}
+.liveness-quiet .liveness-dot { background: var(--text-faint); }
+.liveness-stalled { color: var(--warn); }
+.liveness-stalled .liveness-dot { background: var(--warn); }
+@keyframes liveness-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .liveness-active .liveness-dot { animation: none; }
+}
 
 /* ---------- picker ---------- */
 

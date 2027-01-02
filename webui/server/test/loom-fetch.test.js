@@ -6,6 +6,7 @@ import { test } from 'node:test'
 
 import { checkLoomRepo, parseBaseModel, parseStrixPerformance } from '../src/loom/catalog.js'
 import {
+  LoomFetchProgress,
   checkPackageName,
   defaultPackageName,
   deleteLoomPackage,
@@ -13,7 +14,7 @@ import {
   planOrigins,
 } from '../src/loom/fetch.js'
 import { scanModels, invalidateModelCache } from '../src/models/scan.js'
-import { buildLoomFetchArgv, buildLoomPlanArgv } from '../src/podman/argv.js'
+import { LOOM_FETCH_PROGRESS_PY, LOOM_PROGRESS_PREFIX, LOOM_PYTHON, buildLoomFetchArgv, buildLoomPlanArgv } from '../src/podman/argv.js'
 
 const GB = 2 ** 30
 const file = (origin, repo, p, size) => ({ origin, size, transport: { kind: 'hf', repository: repo, revision: 'abc', path: p } })
@@ -60,6 +61,60 @@ test('loom-fetch progress lines become phase, percent and file count', () => {
   })
   assert.deepEqual(parseFetchLine('loom-fetch  Complete  17/17 files'), { phase: 'Complete', pct: null, files: '17/17' })
   assert.equal(parseFetchLine('something else'), null)
+})
+
+test('loom-fetch events: a phase runs by files, a new phase starts from zero', () => {
+  const p = new LoomFetchProgress()
+  p.push({ phase: 'verify', path: 'parameter/a.gguf', completed_bytes: 0, total_bytes: 1000, completed_files: 0, total_files: 4 })
+  assert.equal(p.snapshot().label, 'prüft Prüfsummen')
+  assert.equal(p.snapshot().pct, 0)
+  // One file done, two half way: (1 + 0.5 + 0.5) / 4.
+  p.push({ phase: 'verify', path: 'parameter/a.gguf', completed_bytes: 1000, total_bytes: 1000, completed_files: 1, total_files: 4 })
+  p.push({ phase: 'verify', path: 'parameter/b.gguf', completed_bytes: 500, total_bytes: 1000 })
+  p.push({ phase: 'verify', path: 'parameter/c.gguf', completed_bytes: 50, total_bytes: 100 })
+  assert.equal(p.snapshot().pct, 50)
+  assert.deepEqual(p.snapshot().files, { done: 1, total: 4 })
+  p.push({ phase: 'install', completed_files: 0, total_files: 10 })
+  assert.equal(p.snapshot().phase, 'Install')
+  assert.equal(p.snapshot().pct, 0)
+  assert.equal(p.snapshot().done, null, 'no byte counter in this phase')
+})
+
+test('loom-fetch events without a file count run by bytes, unknown totals by nothing', () => {
+  const p = new LoomFetchProgress()
+  p.push({ phase: 'download', path: 'programs.tar.xz', completed_bytes: 250, total_bytes: 1000 })
+  assert.equal(p.snapshot().pct, 25)
+  p.push({ phase: 'download', path: 'other', completed_bytes: 5, total_bytes: null })
+  assert.equal(p.snapshot().pct, null, 'a Xet transfer reports no total')
+  assert.equal(p.push({ nonsense: true }), false)
+})
+
+test('a checksum pass over files announced one by one does not fall back', () => {
+  // Seen on a box: 0.95 of 1.87 GB (50 %), then the 33.5 GB shard was
+  // announced and the same phase showed 25 %.
+  const p = new LoomFetchProgress({ expectedBytes: 35_400 })
+  p.push({ phase: 'verify', path: 'head.loom', completed_bytes: 950, total_bytes: 1870 })
+  const first = p.snapshot().pct
+  p.push({ phase: 'verify', path: 'head.loom', completed_bytes: 1870, total_bytes: 1870 })
+  p.push({ phase: 'verify', path: 'model.gguf', completed_bytes: 6830, total_bytes: 33_530 })
+  assert.ok(p.snapshot().pct >= first, `${p.snapshot().pct} after ${first}`)
+  assert.equal(p.snapshot().total, 35_400)
+  // The small programs are not measured against the large files.
+  p.push({ phase: 'download', path: 'programs.tar.xz', completed_bytes: 50, total_bytes: 100 })
+  assert.equal(p.snapshot().pct, 50)
+})
+
+test('the fetch runs loom-fetch through the progress wrapper, with the same arguments', () => {
+  const argv = buildLoomFetchArgv({ image: 'img', modelsDir: '/m', repo: PKG, output: 'loom/Q', scratch: '.loom-fetch/j', name: 'n' })
+  const at = argv.indexOf('img')
+  assert.equal(argv[argv.indexOf('--entrypoint') + 1], LOOM_PYTHON)
+  assert.deepEqual(argv.slice(at + 1, at + 3), ['-c', LOOM_FETCH_PROGRESS_PY])
+  assert.ok(argv.includes('--no-input') && argv.includes('--json'))
+  // The wrapper hands every argument to loom-fetch's own main and must never
+  // let a progress hiccup fail the fetch.
+  assert.match(LOOM_FETCH_PROGRESS_PY, /sys\.exit\(m\.main\(sys\.argv\[1:\]\)\)/)
+  assert.match(LOOM_FETCH_PROGRESS_PY, /except Exception:\n\s+pass/)
+  assert.ok(LOOM_FETCH_PROGRESS_PY.includes(JSON.stringify(LOOM_PROGRESS_PREFIX)))
 })
 
 test('README performance: a Strix Halo section, or a single-GPU table under Performance', () => {

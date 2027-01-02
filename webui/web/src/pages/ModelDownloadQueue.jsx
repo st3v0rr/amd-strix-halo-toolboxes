@@ -6,8 +6,8 @@ import { del, get, post, qs } from '../api/client.js'
 import { useEventStream } from '../api/sse.js'
 import { JobProgress } from '../components/JobProgress.jsx'
 import { useToast } from '../components/Toast.jsx'
-import { formatBytes, formatDuration } from '../components/format.js'
-
+import { TransferProgress } from '../components/TransferProgress.jsx'
+import { formatBytes } from '../components/format.js'
 
 const LABEL = {
   queued: 'Wartet',
@@ -116,8 +116,7 @@ export function ModelDownloadQueue({
           <tr>
             <th>Repository</th>
             <th>Status</th>
-            <th style={{ width: '32%' }}>Fortschritt</th>
-            <th className="right">Tempo</th>
+            <th style={{ width: '42%' }}>Fortschritt</th>
             <th aria-label="Aktionen" />
           </tr>
         </thead>
@@ -142,7 +141,6 @@ export function ModelDownloadQueue({
 function DownloadRow({ job, expanded, busy, onToggle, onCancel, onResume }) {
   const finished = JOB_FINISHED_STATUS.includes(job.status)
   const p = job.progress
-  const pct = p?.pct
 
   return (
     <>
@@ -167,21 +165,8 @@ function DownloadRow({ job, expanded, busy, onToggle, onCancel, onResume }) {
                 : (job.error ?? '—')}
             </span>
           ) : (
-            <div className="stack-sm">
-              <div className={`progress${pct == null ? ' progress-indeterminate' : ''}`}>
-                <div style={{ width: `${pct ?? 100}%` }} />
-              </div>
-              <span className="small faint">
-                {p?.done != null && p?.total != null
-                  ? `${formatBytes(p.done)} / ${formatBytes(p.total)}${pct != null ? ` (${pct} %)` : ''}`
-                  : (job.message || 'Startet …')}
-              </span>
-            </div>
+            <TransferProgress job={job} compact />
           )}
-        </td>
-        <td className="right small faint nowrap">
-          {p?.rate ? `${formatBytes(p.rate)}/s` : '—'}
-          {p?.eta ? <div>noch {formatDuration(p.eta)}</div> : null}
         </td>
         <td>
           <div className="row" style={{ justifyContent: 'flex-end' }}>
@@ -201,8 +186,8 @@ function DownloadRow({ job, expanded, busy, onToggle, onCancel, onResume }) {
       </tr>
       {expanded ? (
         <tr>
-          <td colSpan={5}>
-            <JobProgress jobId={job.id} />
+          <td colSpan={4}>
+            <JobProgress jobId={job.id} showProgress={false} />
           </td>
         </tr>
       ) : null}

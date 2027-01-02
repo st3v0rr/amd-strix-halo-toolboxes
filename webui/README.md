@@ -124,6 +124,30 @@ Modell-Liste. Der Fortschritt hängt nicht am Browser: Die Seite darf geschlosse
 werden, der Download läuft auf der Box weiter, und ein Dienstneustart macht aus
 ihm einen Eintrag „Unterbrochen“ statt eines verlorenen Downloads.
 
+### Wie der Fortschritt gemessen wird
+
+Für alle drei Download-Arten gleich — GGUF-Modelle, Loom-Pakete und
+Media-API-Modelle (`server/src/lib/transfer.js`):
+
+- **Gezählt wird, was auf der Platte liegt, und nur für die ausgewählten
+  Dateien.** Andere Quantisierungen im selben Ordner zählen nicht mit. Teildateien
+  werden unter allen Namen gefunden, die `huggingface_hub` verwendet, und mit
+  ihren belegten Blöcken gezählt: Xet legt eine Datei gleich zu Beginn in voller
+  Größe an, ohne sie zu füllen.
+- **Xet sammelt die Daten oft lange im Speicher** und schreibt die Datei erst am
+  Ende in einem Schwung. Was bis dahin über das Netz empfangen wurde, zählt als
+  Fortschritt, angezeigt mit „≈ … empfangen“ und nie als fertig. Bei `hf` auf
+  der Box ist das der Empfang der ganzen Box, bei den Containern (Media API,
+  loom-fetch) der des Containers.
+- **Der grüne Punkt heißt „es passiert etwas“:** Bytes kommen an, oder das
+  Werkzeug meldet sich. Nach 15 s Ruhe wird er grau, nach 90 s ohne jedes
+  Lebenszeichen gelb mit dem Hinweis, dass der Download hängen könnte.
+- **Ein Loom-Paket hat zwei Schritte:** erst die großen Dateien (ein Balken über
+  alle Quellen), dann die Installation durch `loom-fetch` mit seinen Phasen
+  (Prüfsummen, Verlinken). loom-fetch selbst meldet sich auf der Konsole nur alle
+  30 s; die WebUI startet es deshalb über einen kleinen Wrapper, der seine
+  Fortschritts-Ereignisse laufend ausgibt.
+
 ### Vision-Modelle
 
 Multimodale Modelle brauchen neben den Gewichten einen Projektor
@@ -140,6 +164,10 @@ auch große Quantisierungen in einem eigenen Shard-Ordner ihren Projektor finden
 Ohne Projektor startet ein Vision-Modell zwar, nimmt aber keine Bilder an.
 
 ### Download bleibt bei 0 % stehen
+
+Steht der Balken und der Punkt daneben ist grün, läuft der Download: Xet
+sammelt gerade Daten, bevor es schreibt. Wird der Punkt gelb („keine Daten“),
+kommt wirklich nichts an.
 
 Mit gesetztem Token lädt `huggingface_hub` über **Xet**, und dieser Weg bleibt
 in manchen Netzen ohne Fehlermeldung hängen — auch auf der Konsole, unabhängig
